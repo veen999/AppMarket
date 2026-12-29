@@ -212,7 +212,10 @@ private fun AboutContent(
         updateViewModel.events.collect { event ->
             when (event) {
                 is AppUpdateEvent.AlreadyLatest -> uiPlatform.showToast(getString(Res.string.already_latest_version))
-                is AppUpdateEvent.CheckFailed -> uiPlatform.showToast(getString(Res.string.check_update_failed))
+                is AppUpdateEvent.CheckFailed -> uiPlatform.showToast(
+                    getString(Res.string.check_update_failed) +
+                        (event.message?.takeIf { it.isNotBlank() }?.let { "：$it" } ?: ""),
+                )
             }
         }
     }
@@ -462,7 +465,7 @@ private fun AboutContent(
                                     Triple("COUI", "github.com/suqi8/coui", "https://github.com/suqi8/coui"),
                                     Triple("Shizuku", "github.com/HSSkyBoy/Shizuku", "https://github.com/HSSkyBoy/Shizuku"),
                                     Triple("SQLDelight", "github.com/sqldelight/sqldelight · Apache License 2.0", "https://github.com/sqldelight/sqldelight"),
-                                    Triple("加固特征规则", "源自 MT管理器 加固识别特征的逆向整理（仅特征文件名规则，未包含其代码/资源）", "https://github.com/veen999/AppMarket"),
+                                    Triple("MT管理器（加固特征规则来源）", "源自 MT管理器 加固识别特征的逆向整理（仅特征文件名规则，未包含其代码/资源）· mt2.cn", "https://mt2.cn"),
                                 )
                             }
                             CardListGroup {

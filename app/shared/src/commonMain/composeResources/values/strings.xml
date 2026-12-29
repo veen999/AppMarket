@@ -400,7 +400,8 @@
     <string name="theme_tab_hardening_summary">Browse apps by hardening vendor</string>
     <string name="settings_section_hardening">Hardening</string>
     <string name="hardening_fake_vendor">Fake · %1$s</string>
-    <string name="hardening_status_none">No hardening detected</string>
+    <string name="hardening_status_none">Not hardened</string>
+    <string name="hardening_status_failed">Identification failed</string>
     <string name="hardening_status_unknown">Not identified</string>
     <string name="hardening_scanning">Identifying…</string>
     <string name="hardening_scan_now">Identify now</string>
@@ -442,6 +443,10 @@
     <string name="hardening_records_count">%1$d records</string>
     <string name="hardening_pause">Pause</string>
     <string name="hardening_resume">Resume</string>
+    <string name="hardening_pause_scan">Pause scanning</string>
+    <string name="hardening_scan">Scanning</string>
+    <string name="hardening_scan_on_summary">Automatic scanning on; manual scan still works</string>
+    <string name="hardening_scan_off_summary">Paused; queued tasks are kept and manual scan still works</string>
     <string name="hardening_paused">Scan paused</string>
     <string name="hardening_pause_summary">Pause automatic scanning; queued tasks are kept and manual scan still works</string>
     <string name="hardening_queue_progress">Queued %1$d · scanning %2$d · done %3$d</string>

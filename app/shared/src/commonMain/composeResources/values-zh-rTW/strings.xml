@@ -41,6 +41,10 @@
     <string name="open_in_other_app_store">使用其他應用商店開啟</string>
     <string name="hardening_pause">暫停</string>
     <string name="hardening_resume">恢復</string>
+    <string name="hardening_pause_scan">暫停掃描</string>
+    <string name="hardening_scan">掃描</string>
+    <string name="hardening_scan_on_summary">自動掃描中；手動立即識別不受影響</string>
+    <string name="hardening_scan_off_summary">已暫停；佇列任務保留，手動立即識別不受影響</string>
     <string name="hardening_paused">掃描已暫停</string>
     <string name="hardening_pause_summary">暫停自動掃描；佇列任務保留，手動立即識別不受影響</string>
     <string name="copy_direct_link">複製直鏈</string>

@@ -401,7 +401,8 @@
     <string name="theme_tab_hardening_summary">按加固厂商浏览应用</string>
     <string name="settings_section_hardening">加固</string>
     <string name="hardening_fake_vendor">伪·%1$s</string>
-    <string name="hardening_status_none">未检测到加固</string>
+    <string name="hardening_status_none">未加固</string>
+    <string name="hardening_status_failed">识别失败</string>
     <string name="hardening_status_unknown">未识别</string>
     <string name="hardening_scanning">识别中…</string>
     <string name="hardening_scan_now">立即识别</string>
@@ -443,6 +444,10 @@
     <string name="hardening_records_count">已识别 %1$d 条</string>
     <string name="hardening_pause">暂停</string>
     <string name="hardening_resume">恢复</string>
+    <string name="hardening_pause_scan">暂停扫描</string>
+    <string name="hardening_scan">扫描</string>
+    <string name="hardening_scan_on_summary">自动扫描中；手动立即识别不受影响</string>
+    <string name="hardening_scan_off_summary">已暂停；队列任务保留，手动立即识别不受影响</string>
     <string name="hardening_paused">扫描已暂停</string>
     <string name="hardening_pause_summary">暂停自动扫描；队列任务保留，手动立即识别不受影响</string>
     <string name="hardening_queue_progress">排队 %1$d · 扫描中 %2$d · 已完成 %3$d</string>

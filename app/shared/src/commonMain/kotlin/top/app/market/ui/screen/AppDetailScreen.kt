@@ -114,6 +114,7 @@ import top.app.market.resources.app_info
 import top.app.market.resources.app_size
 import top.app.market.resources.app_update_time
 import top.app.market.domain.hardening.HardeningRecord
+import top.app.market.domain.hardening.HardeningStatus
 import top.app.market.resources.app_version
 import top.app.market.resources.hardening_label
 import top.app.market.resources.hardening_scan_now
@@ -192,6 +193,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.InfiniteProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardDefaults
 import io.github.suqi8.coui.kmp.basic.DropdownImpl
@@ -2034,18 +2036,38 @@ private fun HardeningInfoLine(
                 ),
             contentAlignment = Alignment.TopEnd,
         ) {
-            Text(
-                text = if (scanning) {
-                    stringResource(Res.string.hardening_scanning)
-                } else {
-                    hardeningStatusText(record)
-                },
-                color = COUITheme.colorScheme.labelPrimary,
-                style = COUITheme.textStyles.bodyM.copy(lineHeight = 18.sp),
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (scanning) {
+                // 识别中特殊标注：转圈 + 主题色，与静态状态区分
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    InfiniteProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        color = COUITheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = stringResource(Res.string.hardening_scanning),
+                        color = COUITheme.colorScheme.primary,
+                        style = COUITheme.textStyles.bodyM.copy(lineHeight = 18.sp),
+                        maxLines = 1,
+                    )
+                }
+            } else {
+                Text(
+                    text = hardeningStatusText(record),
+                    // 识别失败特殊标注：警示色；未扫过/未加固/厂商名保持普通色
+                    color = if (record?.status == HardeningStatus.UNKNOWN) {
+                        COUITheme.colorScheme.error
+                    } else {
+                        COUITheme.colorScheme.labelPrimary
+                    },
+                    style = COUITheme.textStyles.bodyM.copy(lineHeight = 18.sp),
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (!scanning) {
             Text(

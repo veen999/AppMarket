@@ -34,15 +34,27 @@ class AppUpdateRepositoryImpl(
 ) : AppUpdateRepository {
 
     override suspend fun checkForUpdate(currentVersionName: String): AppReleaseInfo? = withContext(Dispatchers.IO) {
-        val response = client.get(GITHUB_API_URL) {
-            header("Accept", "application/vnd.github+json")
-            header("User-Agent", "AppMarket-App")
+        // 直连 api.github.com 失败时走镜像兜底（与下载链接同一镜像），
+        // 否则国内网络点检查更新只会报失败。
+        var bodyText: String? = null
+        var lastError: String? = null
+        for (url in listOf(GITHUB_API_URL, "$MIRROR_PREFIX$GITHUB_API_URL")) {
+            try {
+                val response = client.get(url) {
+                    header("Accept", "application/vnd.github+json")
+                    header("User-Agent", "AppMarket-App")
+                }
+                if (response.status.isSuccess()) {
+                    bodyText = response.bodyAsText()
+                    break
+                }
+                lastError = "GitHub API HTTP ${response.status.value}"
+            } catch (e: Exception) {
+                lastError = e.message ?: e::class.simpleName
+            }
         }
-        if (!response.status.isSuccess()) {
-            throw MarketException("GitHub API HTTP ${response.status.value}")
-        }
-        val bodyText = response.bodyAsText()
-        val releaseDto = json.decodeFromString<GitHubReleaseDto>(bodyText)
+        val bodyTextOrThrow = bodyText ?: throw MarketException(lastError ?: "GitHub API 请求失败")
+        val releaseDto = json.decodeFromString<GitHubReleaseDto>(bodyTextOrThrow)
 
         val tagName = releaseDto.tagName.orEmpty()
         val cleanRemoteVersion = tagName.trimStart('v', 'V')
@@ -88,7 +100,9 @@ class AppUpdateRepositoryImpl(
         private const val MIRROR_PREFIX = "https://gh-proxy.com/"
 
         internal fun isNewerVersion(remote: String, local: String): Boolean {
-            val remoteParts = remote.trimStart('v', 'V').split(".").mapNotNull { part ->
+            // tag 形如 v2.4.2-hardening.281：后缀是构建号不是版本段，
+            // 不剥掉会把 281 当第四段，误报有新版（更新到自己）。
+            val remoteParts = remote.trimStart('v', 'V').substringBefore('-').split(".").mapNotNull { part ->
                 part.takeWhile { it.isDigit() }.toIntOrNull()
             }
             val localParts = local.trimStart('v', 'V').split(".").mapNotNull { part ->

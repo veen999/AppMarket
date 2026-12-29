@@ -40,8 +40,9 @@ import top.app.market.resources.hardening_threads_summary
 import top.app.market.resources.hardening_wifi_only
 import top.app.market.resources.hardening_wifi_only_summary
 import top.app.market.resources.settings_section_hardening
-import top.app.market.resources.hardening_paused
-import top.app.market.resources.hardening_pause_summary
+import top.app.market.resources.hardening_scan
+import top.app.market.resources.hardening_scan_off_summary
+import top.app.market.resources.hardening_scan_on_summary
 import top.app.market.ui.component.HardeningActionsState
 import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.blur.panelBlur
@@ -150,11 +151,14 @@ fun HardeningSettingsSection(
             }
             item(key = "hardening-paused") {
                 SwitchPreference(
-                    title = stringResource(Res.string.hardening_paused),
-                    summary = stringResource(Res.string.hardening_pause_summary),
-                    checked = settings.paused,
+                    title = stringResource(Res.string.hardening_scan),
+                    summary = stringResource(
+                        if (settings.paused) Res.string.hardening_scan_off_summary
+                        else Res.string.hardening_scan_on_summary,
+                    ),
+                    checked = !settings.paused,
                     onCheckedChange = { value ->
-                        scope.launch { repository.setPaused(value) }
+                        scope.launch { repository.setPaused(!value) }
                     },
                 )
             }
@@ -311,10 +315,13 @@ internal fun hardeningSearchEntries(
             onChecked = { value -> scope.launch { repository.setWifiOnly(value) } },
         ),
         SettingsSearchEntry.Switch(
-            title = stringResource(Res.string.hardening_paused),
-            summary = stringResource(Res.string.hardening_pause_summary),
-            checked = settings.paused,
-            onChecked = { value -> scope.launch { repository.setPaused(value) } },
+            title = stringResource(Res.string.hardening_scan),
+            summary = stringResource(
+                if (settings.paused) Res.string.hardening_scan_off_summary
+                else Res.string.hardening_scan_on_summary,
+            ),
+            checked = !settings.paused,
+            onChecked = { value -> scope.launch { repository.setPaused(!value) } },
         ),
         SettingsSearchEntry.Link(
             title = stringResource(Res.string.hardening_menu_scan_installed),

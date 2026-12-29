@@ -93,7 +93,7 @@ internal class HardeningRepositoryImpl(
         val circuitBasePauseMs: Long = 5L * 60 * 1000,
         val maxAttempts: Int = 3,
         val retryBaseDelayMs: Long = 30_000L,
-        val cacheWindow: Int = 500,
+        val cacheWindow: Int = 2_000,
         val schedulerPollMs: Long = 1_000L,
         /** versionCode 未知（小米分类列表恒为 0）的任务完成/失败后多久内不重复解析。 */
         val unresolvedRecheckMs: Long = 12L * 60 * 60 * 1000,
@@ -299,15 +299,77 @@ internal class HardeningRepositoryImpl(
 
     // ---- 扫描触发 ----
 
+
+    /**
+     * 列表标签批量回填：一批可见应用只进一次 DB 锁、只刷一次缓存。
+     * 逐个 loadRecord 时每个应用都要排队等扫描写库的锁，标签要等几秒才出。
+     */
+    private suspend fun loadRecordsBatch(apps: List<MarketAppInfo>) {
+        val pending = apps.filter { app ->
+            val hit = recordFor(app.source, app.packageName, app.versionCode)
+            hit == null || !hit.matchesVersion(app.versionCode, app.versionName)
+        }.filter { app ->
+            val channel = app.source?.token ?: ""
+            "$channel|${app.packageName}|${app.versionCode}|${app.versionName}" !in loadRecordMisses.value
+        }
+        if (pending.isEmpty()) return
+        val found = mutableListOf<Pair<HardeningRecord, Long>>()
+        val misses = mutableListOf<String>()
+        db { store ->
+            for (app in pending) {
+                val channel = app.source?.token ?: ""
+                val exact = if (app.versionCode > 0L) {
+                    store.recordByKey(HardeningKey(channel, app.packageName, app.versionCode))
+                } else {
+                    null
+                }
+                val record = exact ?: store.latestRecordByChannelPackage(channel, app.packageName)
+                    ?.takeIf { it.matchesVersion(app.versionCode, app.versionName) }
+                if (record != null) {
+                    found += record to app.versionCode
+                } else {
+                    misses += "$channel|${app.packageName}|${app.versionCode}|${app.versionName}"
+                }
+            }
+        }
+        if (misses.isNotEmpty()) {
+            loadRecordMisses.update { it + misses }
+        }
+        if (found.isNotEmpty()) {
+            updateCacheBatch(found)
+        }
+    }
+
+    private fun updateCacheBatch(entries: List<Pair<HardeningRecord, Long>>) {
+        val packages = entries.map { it.first.packageName }.toSet()
+        loadRecordMisses.update { misses ->
+            misses.filterNot { it.split('|').getOrNull(1) in packages }.toSet()
+        }
+        _records.update { current ->
+            var next = current
+            for ((record, aliasVersionCode) in entries) {
+                next = next + (record.key to record)
+                val recordSource = record.source
+                if (record.versionCode > 0L && recordSource != null) {
+                    next = next + (HardeningKey(recordSource.token, record.packageName, 0L) to record)
+                }
+                if (aliasVersionCode > 0L && aliasVersionCode != record.versionCode && recordSource != null) {
+                    next = next + (HardeningKey(recordSource.token, record.packageName, aliasVersionCode) to record)
+                }
+            }
+            trimCache(next)
+        }
+    }
+
     override fun ensureScanned(apps: List<MarketAppInfo>, category: HardeningCategory) {
         if (apps.isEmpty()) return
         scope.launch {
             settingsLoaded.await()
             val enabled = _settings.value.enabledChannels
+            // 先批量回填标签（一次查库一次刷新），再入队扫描；
+            // 逐个查会排在扫描写库的锁后面，标签几秒才显示
+            loadRecordsBatch(apps)
             for (app in apps) {
-                // 缓存窗口外的旧记录先查 DB 回填，列表标签才显示（与渠道开关无关；
-                // loadRecord 内先查缓存并校验版本，无记录走负缓存不反复查库）
-                loadRecord(app.source, app.packageName, app.versionCode, app.versionName)
                 // 自动扫描只扫已启用渠道（默认全关）；手动/详情走 scanNow 不受此限
                 if (app.source !in enabled) continue
                 enqueueApp(app, category, priorityFor(category, detail = true), manual = false)
@@ -1006,13 +1068,7 @@ internal class HardeningRepositoryImpl(
             if (aliasVersionCode > 0L && aliasVersionCode != record.versionCode && recordSource != null) {
                 next = next + (HardeningKey(recordSource.token, record.packageName, aliasVersionCode) to record)
             }
-            if (next.size > CACHE_MAX) {
-                next.values.sortedByDescending { it.scannedAt }
-                    .take(CACHE_TRIM_TO)
-                    .associateBy { it.key }
-            } else {
-                next
-            }
+            trimCache(next)
         }
     }
 
@@ -1033,6 +1089,29 @@ internal class HardeningRepositoryImpl(
     }
 
     /** 所有库操作串行 + 切 Default，避免 JDBC/Android driver 并发与主线程阻塞。 */
+
+    /**
+     * 缓存超上限裁剪：按 scannedAt 留最近的，并重建 vc=0 别名键。
+     * 只 associateBy 精确键会把别名键全丢，列表标签随即消失
+     * （后台扫描加记录触发裁剪时最明显）。
+     */
+    private fun trimCache(cache: Map<HardeningKey, HardeningRecord>): Map<HardeningKey, HardeningRecord> {
+        if (cache.size <= CACHE_MAX) return cache
+        val kept = cache.values.distinctBy { it.key }
+            .sortedByDescending { it.scannedAt }
+            .take(CACHE_TRIM_TO)
+        return buildMap {
+            for (record in kept) {
+                put(record.key, record)
+                val recordSource = record.source
+                if (record.versionCode > 0L && recordSource != null) {
+                    val alias = HardeningKey(recordSource.token, record.packageName, 0L)
+                    if (alias !in this) put(alias, record)
+                }
+            }
+        }
+    }
+
     private suspend fun <T> db(block: (HardeningDatabaseStore) -> T): T =
         dbMutex.withLock { withContext(Dispatchers.Default) { block(store) } }
 

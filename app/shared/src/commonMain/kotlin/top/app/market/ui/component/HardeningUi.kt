@@ -1,6 +1,9 @@
 package top.app.market.ui.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import top.app.market.domain.hardening.HardeningKey
 import top.app.market.domain.hardening.HardeningMethod
 import top.app.market.domain.model.market.MarketAppInfo
@@ -42,6 +46,7 @@ import top.app.market.resources.hardening_method_remote
 import top.app.market.resources.hardening_no_evidence
 import top.app.market.resources.hardening_queue_idle
 import top.app.market.resources.hardening_queue_progress
+import top.app.market.resources.hardening_status_failed
 import top.app.market.resources.hardening_status_none
 import top.app.market.resources.hardening_status_unknown
 import top.app.market.ui.component.blur.panelBlur
@@ -86,22 +91,35 @@ internal fun AppTag(
 @Composable
 fun HardeningTag(record: HardeningRecord?, modifier: Modifier = Modifier) {
     val vendor = record?.vendor?.takeIf { it.isNotBlank() } ?: return
-    when (record.status) {
-        HardeningStatus.PROTECTED -> AppTag(
-            text = vendor,
-            modifier = modifier.widthIn(max = 132.dp),
-            containerColor = COUITheme.colorScheme.primary.copy(alpha = 0.14f),
-            contentColor = COUITheme.colorScheme.primary,
+    // 小字号标签：比公司名（bodyM）小一号，高度不超过同行大小文字，
+    // 不能因为加了标签撑大整个列表行
+    val (text, container, content) = when (record.status) {
+        HardeningStatus.PROTECTED -> Triple(
+            vendor,
+            COUITheme.colorScheme.primary.copy(alpha = 0.14f),
+            COUITheme.colorScheme.primary,
         )
-
-        HardeningStatus.FAKE -> AppTag(
-            text = stringResource(Res.string.hardening_fake_vendor, vendor),
-            modifier = modifier.widthIn(max = 132.dp),
-            containerColor = COUITheme.colorScheme.error.copy(alpha = 0.14f),
-            contentColor = COUITheme.colorScheme.error,
+        HardeningStatus.FAKE -> Triple(
+            stringResource(Res.string.hardening_fake_vendor, vendor),
+            COUITheme.colorScheme.error.copy(alpha = 0.14f),
+            COUITheme.colorScheme.error,
         )
-
-        HardeningStatus.NONE_DETECTED, HardeningStatus.UNKNOWN -> Unit
+        HardeningStatus.NONE_DETECTED, HardeningStatus.UNKNOWN -> return
+    }
+    Box(
+        modifier = modifier
+            .widthIn(max = 132.dp)
+            .background(container, RoundedCornerShape(4.dp))
+            .padding(horizontal = 4.dp, vertical = 1.dp),
+    ) {
+        Text(
+            text = text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            color = content,
+        )
     }
 }
 
@@ -138,6 +156,10 @@ fun hardeningStatusText(record: HardeningRecord?): String {
 
         record.status == HardeningStatus.NONE_DETECTED ->
             stringResource(Res.string.hardening_status_none)
+
+        // 扫过但没识别出来（Range 不支持等）与从未扫过区分
+        record.status == HardeningStatus.UNKNOWN ->
+            stringResource(Res.string.hardening_status_failed)
 
         else -> stringResource(Res.string.hardening_status_unknown)
     }
