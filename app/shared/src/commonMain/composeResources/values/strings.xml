@@ -38,6 +38,11 @@
     <string name="share_link_copied">Link copied</string>
     <string name="share_failed">Couldn't share</string>
     <string name="open_in_other_app_store">Open in another app store</string>
+    <string name="copy_direct_link">Copy direct link</string>
+    <string name="direct_link_copied">Direct link copied</string>
+    <string name="direct_link_failed">Failed to get direct link</string>
+    <string name="about_github_hardening">GitHub (hardening edition)</string>
+    <string name="about_github_upstream">GitHub (upstream)</string>
     <string name="no_other_app_store">No other app store was found</string>
     <string name="save_image">Save image</string>
     <string name="downloading_short">Downloading</string>
@@ -435,6 +440,10 @@
     <string name="hardening_clear_confirm">Clear all hardening records? This cannot be undone.</string>
     <string name="hardening_cleared">Hardening records cleared</string>
     <string name="hardening_records_count">%1$d records</string>
+    <string name="hardening_pause">Pause</string>
+    <string name="hardening_resume">Resume</string>
+    <string name="hardening_paused">Scan paused</string>
+    <string name="hardening_pause_summary">Pause automatic scanning; queued tasks are kept and manual scan still works</string>
     <string name="hardening_queue_progress">Queued %1$d · scanning %2$d · done %3$d</string>
     <string name="hardening_queue_idle">Queue idle</string>
     <string name="hardening_channels">Hardening scan channels</string>

@@ -40,6 +40,8 @@ import top.app.market.resources.hardening_threads_summary
 import top.app.market.resources.hardening_wifi_only
 import top.app.market.resources.hardening_wifi_only_summary
 import top.app.market.resources.settings_section_hardening
+import top.app.market.resources.hardening_paused
+import top.app.market.resources.hardening_pause_summary
 import top.app.market.ui.component.HardeningActionsState
 import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.blur.panelBlur
@@ -143,6 +145,16 @@ fun HardeningSettingsSection(
                     checked = settings.wifiOnly,
                     onCheckedChange = { value ->
                         scope.launch { repository.setWifiOnly(value) }
+                    },
+                )
+            }
+            item(key = "hardening-paused") {
+                SwitchPreference(
+                    title = stringResource(Res.string.hardening_paused),
+                    summary = stringResource(Res.string.hardening_pause_summary),
+                    checked = settings.paused,
+                    onCheckedChange = { value ->
+                        scope.launch { repository.setPaused(value) }
                     },
                 )
             }
@@ -297,6 +309,12 @@ internal fun hardeningSearchEntries(
             summary = stringResource(Res.string.hardening_wifi_only_summary),
             checked = settings.wifiOnly,
             onChecked = { value -> scope.launch { repository.setWifiOnly(value) } },
+        ),
+        SettingsSearchEntry.Switch(
+            title = stringResource(Res.string.hardening_paused),
+            summary = stringResource(Res.string.hardening_pause_summary),
+            checked = settings.paused,
+            onChecked = { value -> scope.launch { repository.setPaused(value) } },
         ),
         SettingsSearchEntry.Link(
             title = stringResource(Res.string.hardening_menu_scan_installed),

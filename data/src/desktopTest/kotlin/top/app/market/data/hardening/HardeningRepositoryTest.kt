@@ -246,6 +246,100 @@ class HardeningRepositoryTest {
     }
 
     @Test
+    fun remoteScanSplitsHashByLengthIntoMd5AndSha256() = runBlocking {
+        val fixture = Fixture()
+        try {
+            fixture.market.metaHashByPackage = mapOf(
+                "com.example.md5" to "D41D8CD98F00B204E9800998ECF8427E",
+                "com.example.sha" to "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            )
+            fixture.repository.scanNow(testApp("com.example.md5"))
+            fixture.repository.scanNow(testApp("com.example.sha"))
+            waitUntil {
+                fixture.repository.recordFor(AppSource.XIAOMI, "com.example.md5", 100) != null &&
+                    fixture.repository.recordFor(AppSource.XIAOMI, "com.example.sha", 100) != null
+            }
+            assertEquals(
+                "d41d8cd98f00b204e9800998ecf8427e",
+                fixture.repository.recordFor(AppSource.XIAOMI, "com.example.md5", 100)?.apkMd5,
+            )
+            assertNull(fixture.repository.recordFor(AppSource.XIAOMI, "com.example.sha", 100)?.apkMd5)
+            assertEquals(
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                fixture.repository.recordFor(AppSource.XIAOMI, "com.example.sha", 100)?.apkSha256,
+            )
+            assertNull(fixture.repository.recordFor(AppSource.XIAOMI, "com.example.md5", 100)?.apkSha256)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun jsonDualHashRoundTripAndInvalidDropped() {
+        val record = HardeningRecord(
+            packageName = "com.example.app", versionCode = 100,
+            status = HardeningStatus.PROTECTED, vendor = "梆梆加固",
+            method = HardeningMethod.REMOTE_RANGE, source = AppSource.OPPO,
+            scannedAt = 1000, apkMd5 = "d41d8cd98f00b204e9800998ecf8427e",
+            apkSha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        )
+        val decoded = HardeningJson.decodeImport(
+            HardeningJson.encodeExport(listOf(record), exportedAt = 2000),
+        ).single()
+        assertEquals("d41d8cd98f00b204e9800998ecf8427e", decoded.apkMd5)
+        assertEquals(
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            decoded.apkSha256,
+        )
+        val legacy = """
+            {"format":"appmarket-hardening","version":1,"exportedAt":1,"ruleVersion":1,
+             "records":[{"source":"oppo","packageName":"com.example.app","versionCode":100,
+              "status":"PROTECTED","vendor":"梆梆加固","method":"REMOTE_RANGE",
+              "apkSha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "apkMd5":"not-a-md5","scannedAt":1000,"fakeCheckDone":true}]}
+        """.trimIndent()
+        val legacyDecoded = HardeningJson.decodeImport(legacy).single()
+        assertNull(legacyDecoded.apkMd5) // 非 32 位丢弃
+        assertEquals(
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            legacyDecoded.apkSha256,
+        )
+    }
+
+    @Test
+    fun pausedStopsDispatchManualBypassesAndPersists() = runBlocking {
+        val preferences = FakePreferencesDataSource()
+        val fixture = Fixture(preferences = preferences)
+        try {
+            val repo = fixture.repository
+            repo.setChannelEnabled(AppSource.XIAOMI, true)
+            repo.setPaused(true)
+            // 暂停时自动任务可入队但不执行
+            repo.ensureScanned(listOf(testApp("com.example.paused")))
+            delay(400)
+            assertEquals(0, fixture.scanner.scannedPackages.size)
+            // 手动立即识别不受暂停影响
+            repo.scanNow(testApp("com.example.manual"))
+            waitUntil { "com.example.manual" in fixture.scanner.scannedPackages }
+            assertTrue("com.example.paused" !in fixture.scanner.scannedPackages)
+            // 恢复后队列继续
+            repo.setPaused(false)
+            waitUntil { "com.example.paused" in fixture.scanner.scannedPackages }
+            repo.setPaused(true)
+        } finally {
+            fixture.close()
+        }
+        // 暂停状态持久化：新实例读回仍暂停
+        val second = Fixture(preferences = preferences)
+        try {
+            waitUntil { second.repository.settings.value.paused }
+            assertTrue(second.repository.settings.value.paused)
+        } finally {
+            second.close()
+        }
+    }
+
+    @Test
     fun autoScanEnumeratesAllXiaomiSubCategoriesWithDedupe() = runBlocking {
         val fixture = Fixture()
         try {

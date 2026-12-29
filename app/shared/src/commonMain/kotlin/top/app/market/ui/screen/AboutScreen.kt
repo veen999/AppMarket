@@ -61,6 +61,8 @@ import top.app.market.resources.check_for_updates_summary
 import top.app.market.resources.check_update_failed
 import top.app.market.resources.checking_for_updates
 import top.app.market.resources.ic_launcher
+import top.app.market.resources.about_github_hardening
+import top.app.market.resources.about_github_upstream
 import top.app.market.viewmodel.AppUpdateEvent
 import top.app.market.viewmodel.AppUpdateViewModel
 import top.app.market.ui.component.CouiVerticalScrollBar
@@ -414,9 +416,16 @@ private fun AboutContent(
                                         },
                                     )
                                 }
+                                item(key = "github-hardening") {
+                                    ArrowPreference(
+                                        title = stringResource(Res.string.about_github_hardening),
+                                        summary = "github.com/veen999/AppMarket",
+                                        onClick = { onOpenUrl("https://github.com/veen999/AppMarket") },
+                                    )
+                                }
                                 item(key = "github") {
                                     ArrowPreference(
-                                        title = "GitHub",
+                                        title = stringResource(Res.string.about_github_upstream),
                                         summary = "github.com/HSSkyBoy/AppMarket",
                                         onClick = { onOpenUrl("https://github.com/HSSkyBoy/AppMarket") },
                                     )
@@ -452,6 +461,8 @@ private fun AboutContent(
                                     Triple("ktor", "github.com/ktorio/ktor", "https://github.com/ktorio/ktor"),
                                     Triple("COUI", "github.com/suqi8/coui", "https://github.com/suqi8/coui"),
                                     Triple("Shizuku", "github.com/HSSkyBoy/Shizuku", "https://github.com/HSSkyBoy/Shizuku"),
+                                    Triple("SQLDelight", "github.com/sqldelight/sqldelight · Apache License 2.0", "https://github.com/sqldelight/sqldelight"),
+                                    Triple("加固特征规则", "源自 MT管理器 加固识别特征的逆向整理（仅特征文件名规则，未包含其代码/资源）", "https://github.com/veen999/AppMarket"),
                                 )
                             }
                             CardListGroup {

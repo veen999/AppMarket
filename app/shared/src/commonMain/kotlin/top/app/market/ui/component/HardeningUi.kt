@@ -16,7 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import top.app.market.domain.hardening.HardeningKey
 import top.app.market.domain.hardening.HardeningMethod
+import top.app.market.domain.model.market.MarketAppInfo
 import top.app.market.domain.hardening.HardeningQueueState
 import top.app.market.domain.hardening.HardeningRecord
 import top.app.market.domain.hardening.HardeningStatus
@@ -101,6 +103,27 @@ fun HardeningTag(record: HardeningRecord?, modifier: Modifier = Modifier) {
 
         HardeningStatus.NONE_DETECTED, HardeningStatus.UNKNOWN -> Unit
     }
+}
+
+
+/**
+ * 列表行取加固记录：精确键 → vc=0 别名键 → 同渠道同包同版本名。
+ * 列表项 versionCode 常为 0（小米分类）或与落库真实 vc 不一致，只查精确键会丢标签；
+ * 版本名不同不回退，避免旧版本结论套到新版本。记录回填靠 ensureScanned 的 loadRecord。
+ */
+fun Map<HardeningKey, HardeningRecord>.recordForApp(app: MarketAppInfo): HardeningRecord? {
+    this[HardeningKey(app.source.token, app.packageName, app.versionCode)]?.let { return it }
+    this[HardeningKey(app.source.token, app.packageName, 0L)]?.let { alias ->
+        if (app.versionName.isBlank() || alias.versionName == app.versionName) return alias
+    }
+    if (app.versionName.isBlank()) return null
+    return values
+        .filter {
+            it.packageName == app.packageName &&
+                it.source == app.source &&
+                it.versionName == app.versionName
+        }
+        .maxByOrNull { it.scannedAt }
 }
 
 /** 详情/栏目用的状态文案：厂商名 / 伪·厂商 / 未检测到 / 未识别。 */

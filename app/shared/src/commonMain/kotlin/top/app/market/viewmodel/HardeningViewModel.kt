@@ -46,6 +46,11 @@ class HardeningViewModel(
     val uiState: StateFlow<HardeningUiState> = _uiState.asStateFlow()
 
     val queueState = repository.queueState
+    val settings = repository.settings
+
+    fun setPaused(value: Boolean) {
+        viewModelScope.launch { repository.setPaused(value) }
+    }
 
     private var loadJob: Job? = null
     private var keywordJob: Job? = null

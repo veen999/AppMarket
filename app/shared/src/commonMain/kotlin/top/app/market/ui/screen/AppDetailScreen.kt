@@ -154,6 +154,7 @@ import top.app.market.resources.update
 import top.app.market.resources.video_play
 import top.app.market.resources.view_more
 import top.app.market.resources.view_offer
+import top.app.market.resources.copy_direct_link
 import top.app.market.ui.component.AppActionButton
 import top.app.market.ui.component.AppAsyncImage
 import top.app.market.ui.component.AppButton
@@ -369,6 +370,7 @@ fun AppDetailScreen(
                             canCancelDownload = canCancelDownload,
                             onShare = shareApp,
                             onOpenOtherAppStore = { openInOtherAppStore(current.app.packageName) },
+                            onCopyDirectLink = { viewModel.copyDirectLink(current.app) },
                             onRedownload = { viewModel.redownload(current.app) },
                             onClearDownload = { viewModel.clearDownload(current.app.packageName) },
                             modifier = Modifier.padding(start = 8.dp),
@@ -388,6 +390,7 @@ fun AppDetailScreen(
                                 canCancelDownload = canCancelDownload,
                                 onShare = shareApp,
                                 onOpenOtherAppStore = { openInOtherAppStore(current.app.packageName) },
+                                onCopyDirectLink = { viewModel.copyDirectLink(current.app) },
                                 onRedownload = { viewModel.redownload(current.app) },
                                 onClearDownload = { viewModel.clearDownload(current.app.packageName) },
                                 onAction = {
@@ -1463,6 +1466,7 @@ private fun AppDetailHeading(
     canCancelDownload: Boolean,
     onShare: () -> Unit,
     onOpenOtherAppStore: () -> Unit,
+    onCopyDirectLink: () -> Unit,
     onAction: () -> Unit,
     onResumeDownload: () -> Unit,
     onInstallDownloaded: (String) -> Unit,
@@ -1535,6 +1539,7 @@ private fun AppDetailHeading(
                     canCancelDownload = canCancelDownload,
                     onShare = onShare,
                     onOpenOtherAppStore = onOpenOtherAppStore,
+                    onCopyDirectLink = onCopyDirectLink,
                     onRedownload = onRedownload,
                     onClearDownload = onClearDownload,
                 )
@@ -1551,6 +1556,7 @@ private fun DetailMoreMenu(
     canCancelDownload: Boolean,
     onShare: () -> Unit,
     onOpenOtherAppStore: () -> Unit,
+    onCopyDirectLink: () -> Unit,
     onRedownload: () -> Unit,
     onClearDownload: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1580,7 +1586,7 @@ private fun DetailMoreMenu(
         ) {
             ListPopupColumn {
                 val optionSize =
-                    1 +
+                    2 +
                             (if (canOpenOtherAppStore) 1 else 0) +
                             (if (canRedownload) 1 else 0) +
                             (if (canCancelDownload) 1 else 0)
@@ -1593,6 +1599,16 @@ private fun DetailMoreMenu(
                     onSelectedIndexChange = {
                         showMenu = false
                         onShare()
+                    },
+                )
+                DropdownImpl(
+                    text = stringResource(Res.string.copy_direct_link),
+                    optionSize = optionSize,
+                    isSelected = false,
+                    index = optionIndex++,
+                    onSelectedIndexChange = {
+                        showMenu = false
+                        onCopyDirectLink()
                     },
                 )
                 if (canOpenOtherAppStore) {

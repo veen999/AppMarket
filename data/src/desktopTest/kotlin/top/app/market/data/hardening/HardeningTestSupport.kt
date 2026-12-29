@@ -5,6 +5,7 @@ import top.app.market.data.local.PreferenceChanges
 import top.app.market.data.local.PreferencesDataSource
 import top.app.market.data.local.StringPreferenceKey
 import top.app.market.domain.model.download.DownloadMeta
+import top.app.market.domain.model.download.DownloadPart
 import top.app.market.domain.model.market.AppCategory
 import top.app.market.domain.model.market.AppComments
 import top.app.market.domain.model.market.AppDetail
@@ -113,6 +114,7 @@ internal class FakeMarketSourceRepository : MarketSourceRepository {
     var categoryOptionsItems: Map<Pair<AppSource, AppCategory>, List<CategoryOption>> = emptyMap()
     /** downloadMeta 解析出的真实 versionCode（模拟小米分类列表 versionCode=0）。 */
     var metaVersionByPackage: Map<String, Long> = emptyMap()
+    var metaHashByPackage: Map<String, String> = emptyMap()
 
     override suspend fun search(source: AppSource, keyword: String, page: Int): SearchPage {
         searchCalls++
@@ -170,6 +172,10 @@ internal class FakeMarketSourceRepository : MarketSourceRepository {
             versionCode = metaVersionByPackage[app.packageName] ?: app.versionCode,
             url = "https://example.com/${app.packageName}.apk",
             size = app.apkSize,
+            parts = listOf(
+                DownloadPart("", "base", "https://example.com/${app.packageName}.apk", app.apkSize,
+                    hash = metaHashByPackage[app.packageName] ?: ""),
+            ),
             icon = app.icon,
             source = source,
         )

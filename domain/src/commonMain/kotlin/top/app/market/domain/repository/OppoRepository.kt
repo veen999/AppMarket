@@ -18,7 +18,7 @@ interface OppoRepository {
 
     suspend fun categoryApps(categoryId: String, page: Int = 0): SearchPage
 
-    suspend fun appDetail(appId: Long, packageName: String, externalQuery: String? = null): AppDetail
+    suspend fun appDetail(appId: Long, packageName: String, externalQuery: String? = null, displayName: String? = null): AppDetail
 
     suspend fun downloadMeta(app: MarketAppInfo): DownloadMeta
 

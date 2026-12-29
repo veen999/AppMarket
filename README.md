@@ -2,7 +2,7 @@
 
 基于 **Kotlin Multiplatform** 的现代化跨平台应用商店，支持 **Android** 与 **Desktop (JVM)**。采用 **COUI（ColorOS 17 设计风格）**，结合实时材质模糊与流畅物理动效，聚合多家主流应用源。
 
-> 本项目基于原项目二次开发，原版链接：[YXBwbWFya2V0/AppMarket](https://github.com/YXBwbWFya2V0/AppMarket)
+> 本仓库为 **加固状态集成版** fork：[veen999/AppMarket](https://github.com/veen999/AppMarket)（`feat/hardening` 分支），基于 [HSSkyBoy/AppMarket](https://github.com/HSSkyBoy/AppMarket) 二次开发，遵循原项目 Apache License 2.0（见文末「开源许可」与 [LICENSE](LICENSE)）。原项目上游链接：[YXBwbWFya2V0/AppMarket](https://github.com/YXBwbWFya2V0/AppMarket)
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-blue.svg?logo=kotlin)](https://kotlinlang.org)
 [![Compose Multiplatform](https://img.shields.io/badge/Compose%20Multiplatform-1.12.0-blue?logo=jetpackcompose)](https://github.com/JetBrains/compose-multiplatform)
@@ -43,6 +43,17 @@
   - [免责声明](#免责声明)
 
 ---
+
+## 本 fork 新增：加固状态集成
+
+- **加固厂商显示**：13 个应用源的列表、详情、历史版本均显示加固状态与厂商名（48 种厂商显示名，含「未检测到加固」「未加固（伪XX）」「未识别」），详情可查看命中特征证据、「立即识别」强制重扫、「复制直链」复制完整 APK 下载直链。
+- **「加固」栏目**：底栏正中间独立页签，只汇总已加固应用，可按厂商/渠道筛选；底栏顺序为今日 / 游戏 / 应用 / 加固 / 搜索 / 更新 / 设置，各页签可在主题设置中开关，「更新」同时保留设置内入口。
+- **三种识别方式**：本地已装应用实扫；远程 Range 识别（只读 APK 中央目录与必要字节，不下载整包；渠道不支持 Range 时标「未识别」，不冒充「未加固」）；JSON 导入/导出（仅作记录交换）。
+- **持久化与队列**：识别记录存 SQLite（SQLDelight）三表（记录/证据/扫描队列），按渠道+包名+版本分别保存历史版本；队列持久化、进程重启可恢复，自定义线程池（1–16，默认 4）、每渠道限流熔断、失败退避。
+- **自动扫描**：打开商店自动扫描已启用渠道（13 渠道默认全关，设置中一行多选），全量分页枚举各渠道分类/榜单/关键词结果，已识别同版本跳过；优先扫软件/游戏可选。
+- **检查更新**：改为检查本 fork [veen999/AppMarket](https://github.com/veen999/AppMarket) 的 GitHub Release；关于页同时保留原项目链接。
+
+> 注意：本 fork 发布的 APK 为 debug 签名，与官方版签名不同，覆盖安装需先卸载官方版（数据会清除，建议先导出加固记录 JSON）。
 
 ## 特性概览
 
@@ -298,6 +309,8 @@ AppMarket 能解析各家应用商店的应用详情链接，并在应用内打�
 - [HiddenApiBypass](https://github.com/LSPosed/AndroidHiddenApiBypass) - Android 非公开 API 限制绕过方案
 - [HDiffPatch](https://github.com/sisong/HDiffPatch) - 高性能差分与补丁还原库
 - [Aurora Store](https://auroraoss.com) - Google Play 匿名会话令牌由其提供的镜像 API 发放
+- [SQLDelight](https://github.com/sqldelight/sqldelight) - 本 fork 新增：加固记录 SQLite 持久化（Apache License 2.0）
+- 加固特征规则：源自 MT管理器（MT Manager）加固识别特征的逆向整理——仅整理特征文件名规则（44 条规则、129 个文件名特征），未包含 MT管理器 的代码或资源，亦未获得其授权
 - [HyperNotification](https://github.com/xzakota/HyperNotification) - 小米澎湃焦点通知与超级岛适配支持
 
 ---
@@ -311,6 +324,8 @@ AppMarket 能解析各家应用商店的应用详情链接，并在应用内打�
 
 ## 开源许可
 
-本项目基于 [Apache License 2.0](LICENSE) 许可证开源。
+本项目基于 [Apache License 2.0](LICENSE) 许可证开源，[LICENSE](LICENSE) 文件保持原样。
 Copyright (c) 2026 Neko Beillc (HSSkyBoy) & AppMarket contributors.
+
+本 fork（veen999/AppMarket）相对上游 HSSkyBoy/AppMarket 的修改：新增加固状态识别与「加固」栏目、本地/远程 Range/JSON 三种识别、SQLite 持久化与扫描队列、自动扫描全量分页枚举、详情复制直链、检查更新改查本 fork 发布、关于页新增本 fork 链接与许可条目；上游版权与署名予以保留。
 

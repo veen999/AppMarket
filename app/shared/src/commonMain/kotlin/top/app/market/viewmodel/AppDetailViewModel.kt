@@ -31,6 +31,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import org.jetbrains.compose.resources.getString
+import top.app.market.resources.Res
+import top.app.market.resources.direct_link_copied
+import top.app.market.resources.direct_link_failed
 
 const val APP_NOT_LISTED_MESSAGE = "应用商店尚未收录此应用"
 
@@ -120,6 +124,34 @@ class AppDetailViewModel(
             return
         }
         hardening?.scanNow(app)
+    }
+
+    private var copyLinkJob: Job? = null
+
+    /**
+     * 详情菜单「复制直链」：downloadMeta 解析真实 APK 直链后复制。
+     * 分包时复制 base 包（meta.url）；解析失败原样 toast 原因，不拿商店/元数据链接冒充。
+     */
+    fun copyDirectLink(app: MarketAppInfo) {
+        if (copyLinkJob?.isActive == true) return
+        copyLinkJob = viewModelScope.launch {
+            try {
+                val meta = sources.downloadMeta(app.source, app)
+                val url = meta.url.takeIf { it.startsWith("http", ignoreCase = true) }
+                    ?: meta.parts.firstOrNull { it.url.startsWith("http", ignoreCase = true) }?.url
+                if (url.isNullOrBlank()) {
+                    uiPlatform.showToast(getString(Res.string.direct_link_failed))
+                } else if (uiPlatform.copyToClipboard(url)) {
+                    uiPlatform.showToast(getString(Res.string.direct_link_copied))
+                } else {
+                    uiPlatform.showToast(getString(Res.string.direct_link_failed))
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                uiPlatform.showToast(error.message ?: getString(Res.string.direct_link_failed))
+            }
+        }
     }
 
     // Detail-page sections gated by user preference (all default off).

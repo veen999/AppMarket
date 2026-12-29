@@ -56,6 +56,9 @@ import top.app.market.resources.hardening_stats_identified
 import top.app.market.resources.hardening_stats_protected
 import top.app.market.resources.hardening_stats_vendors
 import top.app.market.resources.nav_hardening
+import top.app.market.resources.hardening_pause
+import top.app.market.resources.hardening_resume
+import top.app.market.resources.hardening_paused
 import top.app.market.ui.component.AppRow
 import top.app.market.ui.component.CouiVerticalScrollBar
 import top.app.market.ui.component.HardeningActionsDialogs
@@ -100,6 +103,7 @@ fun HardeningTab(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val queue by viewModel.queueState.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val actions = rememberHardeningActions(onChanged = viewModel::refresh)
     val listState = rememberLazyListState()
     var showMenu by remember { mutableStateOf(false) }
@@ -221,21 +225,40 @@ fun HardeningTab(
                         }
                     }
                 }
-                if (queue.pending > 0 || queue.running > 0 || actions.scanningInstalled) {
+                if (queue.pending > 0 || queue.running > 0 || actions.scanningInstalled || settings.paused) {
                     item(key = "queue") {
-                        Text(
-                            text = if (actions.scanningInstalled) {
-                                stringResource(
-                                    Res.string.hardening_scan_installed_running,
-                                    actions.scanDone,
-                                    actions.scanTotal,
-                                )
-                            } else {
-                                hardeningQueueText(queue)
-                            },
-                            color = COUITheme.colorScheme.labelSecondaryVariant,
-                            style = COUITheme.textStyles.bodyM,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = when {
+                                    actions.scanningInstalled -> stringResource(
+                                        Res.string.hardening_scan_installed_running,
+                                        actions.scanDone,
+                                        actions.scanTotal,
+                                    )
+                                    settings.paused -> stringResource(Res.string.hardening_paused) +
+                                        " · " + hardeningQueueText(queue)
+                                    else -> hardeningQueueText(queue)
+                                },
+                                color = COUITheme.colorScheme.labelSecondaryVariant,
+                                style = COUITheme.textStyles.bodyM,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (settings.paused) Res.string.hardening_resume
+                                    else Res.string.hardening_pause,
+                                ),
+                                color = COUITheme.colorScheme.primary,
+                                style = COUITheme.textStyles.bodyM,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier
+                                    .clickable { viewModel.setPaused(!settings.paused) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
                     }
                 }
                 item(key = "search") {

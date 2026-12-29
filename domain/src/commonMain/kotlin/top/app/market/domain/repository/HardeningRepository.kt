@@ -40,6 +40,7 @@ interface HardeningRepository {
     suspend fun setPriority(priority: HardeningScanPriority)
     suspend fun setThreadCount(count: Int)
     suspend fun setWifiOnly(value: Boolean)
+    suspend fun setPaused(value: Boolean)
 
     /** 查缓存记录（不查库）；无记录返回 null。 */
     fun recordFor(source: AppSource?, packageName: String, versionCode: Long): HardeningRecord?

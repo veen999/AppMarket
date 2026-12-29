@@ -15,6 +15,8 @@ import top.app.market.domain.hardening.HardeningQuery
 import top.app.market.domain.hardening.HardeningQueueState
 import top.app.market.domain.hardening.HardeningRecord
 import top.app.market.domain.hardening.HardeningScanPriority
+import top.app.market.domain.hardening.normalizedApkMd5
+import top.app.market.domain.hardening.normalizedApkSha256
 import top.app.market.domain.hardening.HardeningSettings
 import top.app.market.domain.hardening.HardeningStats
 import top.app.market.domain.hardening.HardeningStatus
@@ -76,6 +78,7 @@ internal class HardeningRepositoryImpl(
     private val scope: CoroutineScope,
     private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val config: Config = Config(),
+    private val installedApkHash: top.app.market.domain.repository.InstalledApkHashRepository? = null,
 ) : HardeningRepository {
 
     internal data class Config(
@@ -182,7 +185,8 @@ internal class HardeningRepositoryImpl(
         val threadCount = preferences.read(ThreadCountKey)?.toIntOrNull()
             ?.coerceIn(1, 16) ?: HardeningSettings().threadCount
         val wifiOnly = preferences.read(WifiOnlyKey)
-        _settings.value = HardeningSettings(channels, priority, threadCount, wifiOnly)
+        val paused = preferences.read(PausedKey)
+        _settings.value = HardeningSettings(channels, priority, threadCount, wifiOnly, paused)
     }
 
     override suspend fun setChannelEnabled(source: AppSource, enabled: Boolean) {
@@ -217,6 +221,13 @@ internal class HardeningRepositoryImpl(
         settingsLoaded.await()
         _settings.value = _settings.value.copy(wifiOnly = value)
         preferences.put(WifiOnlyKey, value)
+        wakeup.trySend(Unit)
+    }
+
+    override suspend fun setPaused(value: Boolean) {
+        settingsLoaded.await()
+        _settings.value = _settings.value.copy(paused = value)
+        preferences.put(PausedKey, value)
         wakeup.trySend(Unit)
     }
 
@@ -315,6 +326,10 @@ internal class HardeningRepositoryImpl(
         if (versions.isEmpty()) return
         scope.launch {
             settingsLoaded.await()
+            // 历史版本标签回填与渠道开关无关（同 ensureScanned）
+            for (version in versions) {
+                loadRecord(AppSource.WANDOUJIA, version.packageName, version.versionCode, version.versionName)
+            }
             if (AppSource.WANDOUJIA !in _settings.value.enabledChannels) return@launch
             for (version in versions) {
                 enqueueHistorical(
@@ -504,11 +519,16 @@ internal class HardeningRepositoryImpl(
                     semaphore.withPermit {
                         val verdict = runCatching { localScanner.scanFile(pkg.baseApkPath) }
                             .getOrNull()
+                        val hashes = runCatching {
+                            withContext(Dispatchers.IO) { installedApkHash?.md5AndSha256(pkg.baseApkPath) }
+                        }.getOrNull()
                         val now = clock()
                         val record = HardeningRecord(
                             packageName = pkg.packageName,
                             versionCode = pkg.versionCode,
                             versionName = pkg.versionName,
+                            apkMd5 = hashes?.first.normalizedApkMd5(),
+                            apkSha256 = hashes?.second.normalizedApkSha256(),
                             status = verdict?.status ?: HardeningStatus.UNKNOWN,
                             vendor = verdict?.vendor,
                             evidence = verdict?.evidence ?: listOf("local-unreadable"),
@@ -743,7 +763,8 @@ internal class HardeningRepositoryImpl(
     }
 
     private suspend fun isEligible(task: Scan_task, now: Long): Boolean {
-        if (task.manual != 0L) return true // 手动绕过渠道熔断与 Wi-Fi 限制
+        if (task.manual != 0L) return true // 手动绕过暂停、渠道熔断与 Wi-Fi 限制
+        if (_settings.value.paused) return false // 暂停：不领取新任务，在途任务跑完当前一个
         val pausedUntil = circuitLock.withLock { circuits[task.channel]?.pausedUntil ?: 0L }
         if (now < pausedUntil) return false
         if (_settings.value.wifiOnly && !networkState.isWifi()) return false
@@ -842,7 +863,11 @@ internal class HardeningRepositoryImpl(
                 ruleVersion = HardeningDetector.RULE_VERSION,
                 scannedAt = now,
                 fakeCheckDone = scan.verdict.fakeCheckDone,
-                appId = app?.appId?.takeIf { it > 0L } ?: historical?.appId ?: meta.appId,
+                apkMd5 = basePartHash(meta).normalizedApkMd5(),
+                apkSha256 = basePartHash(meta).normalizedApkSha256(),
+                appId = realAppId(source, task.package_name, app?.appId)
+                    ?: realAppId(source, task.package_name, historical?.appId)
+                    ?: realAppId(source, task.package_name, meta.appId) ?: 0L,
                 openLink = app?.openLink?.takeIf { it.isNotBlank() }
                     ?: historical?.downloadUrl ?: "",
             )
@@ -914,7 +939,8 @@ internal class HardeningRepositoryImpl(
             icon = app?.icon ?: historical?.icon ?: "",
             ruleVersion = HardeningDetector.RULE_VERSION,
             scannedAt = now,
-            appId = app?.appId ?: historical?.appId ?: 0L,
+            appId = realAppId(source, task.package_name, app?.appId)
+                ?: realAppId(source, task.package_name, historical?.appId) ?: 0L,
             openLink = app?.openLink?.takeIf { it.isNotBlank() }
                 ?: historical?.downloadUrl ?: "",
         )
@@ -1039,5 +1065,26 @@ internal class HardeningRepositoryImpl(
         val PriorityKey = StringPreferenceKey("hardening", "scan_priority")
         val ThreadCountKey = StringPreferenceKey("hardening", "thread_count")
         val WifiOnlyKey = BooleanPreferenceKey("hardening", "wifi_only", default = false)
+        val PausedKey = BooleanPreferenceKey("hardening", "scan_paused", default = false)
+        /** base 包 hash（分流填 md5/sha256 用）。 */
+        fun basePartHash(meta: top.app.market.domain.model.download.DownloadMeta): String? =
+            meta.parts.firstOrNull { it.type == "base" }?.hash
+                ?: meta.parts.firstOrNull()?.hash
+
+        /**
+         * 真实渠道 appId 才落库：F-Droid/Google Play 用 packageName.hashCode() 占位、
+         * 酷安/应用宝解析失败 hashCode 兜底、vivo 合成 ID（>=9e9）都不是真实 ID，填 0
+         * 避免详情按假 ID 打开。负数/0 一律不填。
+         */
+        fun realAppId(source: AppSource?, packageName: String, appId: Long?): Long? {
+            if (appId == null || appId <= 0L) return null
+            return when (source) {
+                AppSource.FDROID, AppSource.GOOGLE_PLAY -> null
+                AppSource.COOLAPK, AppSource.TENCENT ->
+                    appId.takeIf { it != packageName.hashCode().toLong() }
+                AppSource.VIVO -> appId.takeIf { it < 9_000_000_000L }
+                else -> appId
+            }
+        }
     }
 }

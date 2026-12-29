@@ -24,6 +24,14 @@ enum class HardeningMethod(val priority: Int) {
     IMPORTED(1),
 }
 
+/** 归一化 APK MD5：仅 32 位十六进制（大小写均可）返回小写值，其余（64 位 SHA256 等）返回 null。 */
+fun String?.normalizedApkMd5(): String? =
+    this?.trim()?.lowercase()?.takeIf { it.length == 32 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+
+/** 归一化 APK SHA256：仅 64 位十六进制返回小写值，其余返回 null。 */
+fun String?.normalizedApkSha256(): String? =
+    this?.trim()?.lowercase()?.takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+
 /**
  * 一条识别记录 = 一个具体版本。缓存键 (渠道, packageName, versionCode)，
  * 同渠道同包同版本跳过重扫；历史版本各一条、永不按包名覆盖。
@@ -33,6 +41,9 @@ data class HardeningRecord(
     val versionCode: Long,
     val versionName: String = "",
     val apkSize: Long = 0L,
+    /** APK 文件 MD5（小写 32 位十六进制），渠道给 MD5 时填。 */
+    val apkMd5: String? = null,
+    /** APK 文件 SHA256（小写 64 位十六进制），渠道给 SHA256 时填。 */
     val apkSha256: String? = null,
     val status: HardeningStatus = HardeningStatus.UNKNOWN,
     /** 厂商显示名（MT 精确名，如 360企业版）；未加固/未识别为 null。 */
@@ -77,6 +88,8 @@ data class HardeningSettings(
     val priority: HardeningScanPriority = HardeningScanPriority.APP_FIRST,
     val threadCount: Int = 4,
     val wifiOnly: Boolean = false,
+    /** 扫描暂停（持久化）：调度器不领取新任务，手动立即识别不受影响。 */
+    val paused: Boolean = false,
 )
 
 /** 扫描队列进度（设置页/加固栏目可观测）。 */

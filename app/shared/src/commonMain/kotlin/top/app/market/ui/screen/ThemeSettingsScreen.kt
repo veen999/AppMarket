@@ -189,9 +189,11 @@ private fun ThemeSettingsContent(
             add(NavigationTabOption("today", Res.string.nav_today, Res.string.theme_tab_today_summary))
             add(NavigationTabOption("games", Res.string.nav_games, Res.string.theme_tab_games_summary))
             add(NavigationTabOption("apps", Res.string.nav_apps, Res.string.theme_tab_apps_summary))
-            // 「更新」已移入设置子页面，不再是底栏页签
-            add(NavigationTabOption("search", Res.string.nav_search, Res.string.theme_tab_search_summary))
             add(NavigationTabOption("hardening", Res.string.nav_hardening, Res.string.theme_tab_hardening_summary))
+            add(NavigationTabOption("search", Res.string.nav_search, Res.string.theme_tab_search_summary))
+            if (appManagementSupported) {
+                add(NavigationTabOption("updates", Res.string.nav_updates, Res.string.theme_tab_updates_summary))
+            }
         }
     }
 

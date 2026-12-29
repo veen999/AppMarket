@@ -164,6 +164,7 @@ private val commonDataModule = module {
             savedScanner = get(),
             networkState = get(),
             scope = get(),
+            installedApkHash = getOrNull(),
         )
     } bind HardeningRepository::class
 }

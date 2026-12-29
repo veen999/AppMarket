@@ -32,6 +32,7 @@ internal object HardeningTaskPayload {
             put("icon", app.icon)
             put("apkSize", app.apkSize)
             put("source", app.source.token)
+            put("openLink", app.openLink)
         },
     )
 
@@ -49,6 +50,7 @@ internal object HardeningTaskPayload {
             apkSize = obj.long("apkSize") ?: 0L,
             ratingScore = 0.0,
             source = AppSource.fromToken(obj.str("source")) ?: AppSource.XIAOMI,
+            openLink = obj.str("openLink") ?: "",
         )
     }
 

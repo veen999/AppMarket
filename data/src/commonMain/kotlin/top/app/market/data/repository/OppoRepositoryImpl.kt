@@ -49,8 +49,8 @@ internal class OppoRepositoryImpl(
         result.copy(items = result.items.filterNot(MarketAppInfo::isAd).distinctBy { it.packageName.lowercase() })
     }
 
-    override suspend fun appDetail(appId: Long, packageName: String, externalQuery: String?): AppDetail =
-        withContext(Dispatchers.Default) { api.appDetail(appId, packageName, externalQuery) }
+    override suspend fun appDetail(appId: Long, packageName: String, externalQuery: String?, displayName: String?): AppDetail =
+        withContext(Dispatchers.Default) { api.appDetail(appId, packageName, externalQuery, displayName) }
 
     override suspend fun downloadMeta(app: MarketAppInfo): DownloadMeta = withContext(Dispatchers.Default) {
         api.downloadMeta(app)

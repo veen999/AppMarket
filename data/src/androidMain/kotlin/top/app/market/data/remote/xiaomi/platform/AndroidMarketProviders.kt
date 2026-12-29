@@ -339,6 +339,32 @@ class AndroidInstalledApkHashRepositoryImpl : InstalledApkHashRepository {
 
     override suspend fun md5(path: String): String = digestFile(path, "MD5", "0")
 
+    override suspend fun md5AndSha256(path: String): Pair<String, String> =
+        withContext(Dispatchers.IO) {
+            if (path.isBlank()) return@withContext "" to ""
+            try {
+                val file = File(path)
+                if (!file.isFile || !file.canRead()) return@withContext "" to ""
+                val md5 = MessageDigest.getInstance("MD5")
+                val sha256 = MessageDigest.getInstance("SHA-256")
+                val buffer = ByteArray(HASH_BUFFER_SIZE)
+                FileInputStream(file).use { input ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        md5.update(buffer, 0, read)
+                        sha256.update(buffer, 0, read)
+                    }
+                }
+                md5.digest().toLowerHex() to sha256.digest().toLowerHex()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                "" to ""
+            }
+        }
+
     override suspend fun sha256(path: String): String = digestFile(path, "SHA-256", "")
 
     private suspend fun digestFile(path: String, algorithm: String, fallback: String): String =

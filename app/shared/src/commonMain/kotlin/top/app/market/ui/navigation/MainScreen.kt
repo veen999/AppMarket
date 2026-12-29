@@ -61,6 +61,7 @@ import top.app.market.resources.nav_hardening
 import top.app.market.resources.nav_search
 import top.app.market.resources.nav_settings
 import top.app.market.resources.nav_today
+import top.app.market.resources.nav_updates
 import top.app.market.ui.component.FloatingBottomBar
 import top.app.market.ui.component.FloatingBottomBarItem
 import top.app.market.ui.component.blur.BlurredBar
@@ -68,11 +69,13 @@ import top.app.market.ui.component.blur.rememberBlurBackdrop
 import top.app.market.domain.model.market.AppCategory
 import top.app.market.ui.screen.CategoryTab
 import top.app.market.ui.screen.HardeningTab
+import top.app.market.ui.screen.UpdatesTab
 import top.app.market.ui.screen.SearchTab
 import top.app.market.ui.screen.SettingsTab
 import top.app.market.ui.screen.TodayTab
 import top.app.market.ui.theme.LocalEnableFloatingBottomBar
 import top.app.market.ui.theme.LocalEnableFloatingBottomBarBlur
+import top.app.market.ui.theme.LocalEnableNavigationBadge
 import top.app.market.ui.util.rememberIsWideScreen
 import top.app.market.viewmodel.InstallerSettingsViewModel
 import top.app.market.viewmodel.SearchViewModel
@@ -87,6 +90,8 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.Badge
+import io.github.suqi8.coui.kmp.basic.BadgeBox
 import io.github.suqi8.coui.kmp.basic.NavigationBar
 import io.github.suqi8.coui.kmp.basic.NavigationBarItem
 import io.github.suqi8.coui.kmp.basic.NavigationRail
@@ -102,11 +107,13 @@ import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.icon.extended.Search
 import io.github.suqi8.coui.kmp.icon.extended.Settings
 import io.github.suqi8.coui.kmp.icon.extended.Store
+import io.github.suqi8.coui.kmp.icon.extended.Update
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlin.math.abs
 
-// 主页签 6 个：今日/游戏/应用/搜索/加固/设置。「更新」已移入设置子页面（Route.Updates）。
-private enum class MainTab { Today, Games, Apps, Search, Hardening, Settings }
+// 主页签 7 个：今日/游戏/应用/加固（正中间）/搜索/更新/设置。
+// 「更新」同时保留设置内入口（Route.Updates 子页面）；主题设置可开关各页签。
+private enum class MainTab { Today, Games, Apps, Hardening, Search, Updates, Settings }
 
 @Composable
 fun MainPage(
@@ -126,6 +133,7 @@ fun MainPage(
     val preferencesInitialized by themePreferences.initialized.collectAsStateWithLifecycle()
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
     val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
+    val updatesState by updatesViewModel.uiState.collectAsStateWithLifecycle()
     val enabledTabs by themePreferences.enabledTabs.collectAsStateWithLifecycle()
     val appManagementSupported = uiPlatform.packageInstallationSupported
     val tabs = remember(appManagementSupported, enabledTabs) {
@@ -133,20 +141,26 @@ fun MainPage(
             if ("today" in enabledTabs) add(MainTab.Today)
             if ("games" in enabledTabs) add(MainTab.Games)
             if ("apps" in enabledTabs) add(MainTab.Apps)
-            if ("search" in enabledTabs) add(MainTab.Search)
             if ("hardening" in enabledTabs) add(MainTab.Hardening)
+            if ("search" in enabledTabs) add(MainTab.Search)
+            if (appManagementSupported && "updates" in enabledTabs) add(MainTab.Updates)
             add(MainTab.Settings)
         }.ifEmpty {
             listOf(MainTab.Today, MainTab.Settings)
         }
     }
-    // 老用户迁移：首次升级把「加固」页签补入 enabledTabs 并落盘；
+    // 老用户迁移：首次升级把「加固」「更新」页签补入 enabledTabs 并落盘；
     // 用同集合内的标记 token 区分「从未迁移」与「用户主动关掉」，关掉后不再补。
     val migrationScope = rememberCoroutineScope()
     LaunchedEffect(preferencesInitialized, enabledTabs) {
-        if (preferencesInitialized && HARDENING_TAB_MIGRATED !in enabledTabs) {
+        if (preferencesInitialized &&
+            (HARDENING_TAB_MIGRATED !in enabledTabs || UPDATES_TAB_MIGRATED !in enabledTabs)
+        ) {
             migrationScope.launch {
-                themePreferences.setEnabledTabs(enabledTabs + "hardening" + HARDENING_TAB_MIGRATED)
+                var next = enabledTabs
+                if (HARDENING_TAB_MIGRATED !in next) next = next + "hardening" + HARDENING_TAB_MIGRATED
+                if (UPDATES_TAB_MIGRATED !in next) next = next + "updates" + UPDATES_TAB_MIGRATED
+                themePreferences.setEnabledTabs(next)
             }
         }
     }
@@ -265,6 +279,13 @@ fun MainPage(
                     isCurrentPage = selectedPage == tabs.indexOf(MainTab.Apps),
                 )
 
+                MainTab.Updates -> UpdatesTab(
+                    viewModel = updatesViewModel,
+                    bottomPadding = bottomPadding,
+                    onOpenDetail = openDetail,
+                    isCurrentPage = selectedPage == tabs.indexOf(MainTab.Updates),
+                )
+
                 MainTab.Search -> SearchTab(
                     viewModel = searchViewModel,
                     bottomPadding = bottomPadding,
@@ -324,6 +345,7 @@ fun MainPage(
                                 onClick = { onTabClick(index, tab) },
                                 icon = tab.icon,
                                 label = stringResource(tab.labelRes),
+                                badge = navigationBadgeCount(tab, updatesState.updates.size),
                             )
                         }
                     }
@@ -369,6 +391,7 @@ fun MainPage(
                                         onClick = { onTabClick(index, tab) },
                                         icon = tab.icon,
                                         label = stringResource(tab.labelRes),
+                                        badge = navigationBadgeCount(tab, updatesState.updates.size),
                                     )
                                 }
                             }
@@ -393,11 +416,19 @@ fun MainPage(
                                     selected = mainPagerState.selectedPage == index,
                                     onClick = { onTabClick(index, tab) },
                                 ) {
-                                    Icon(
-                                        modifier = Modifier.size(22.dp),
-                                        imageVector = tab.icon,
-                                        contentDescription = null,
-                                    )
+                                    val badgeCount = navigationBadgeCount(tab, updatesState.updates.size)
+                                    val tabIcon: @Composable () -> Unit = {
+                                        Icon(
+                                            modifier = Modifier.size(22.dp),
+                                            imageVector = tab.icon,
+                                            contentDescription = null,
+                                        )
+                                    }
+                                    if (badgeCount != null) {
+                                        BadgeBox(badge = { Badge(count = badgeCount) }) { tabIcon() }
+                                    } else {
+                                        tabIcon()
+                                    }
                                     Text(
                                         text = label,
                                         fontSize = 11.sp,
@@ -437,11 +468,11 @@ fun MainPage(
 }
 
 private const val HARDENING_TAB_MIGRATED = "hardening_migrated"
+private const val UPDATES_TAB_MIGRATED = "updates_migrated"
 
 private fun HomePage.toTab(): MainTab = when (this) {
     HomePage.TODAY -> MainTab.Today
-    // 「更新」已不是底栏页签，老用户首页设为更新时回退今日
-    HomePage.UPDATES -> MainTab.Today
+    HomePage.UPDATES -> MainTab.Updates
     HomePage.SEARCH -> MainTab.Search
 }
 
@@ -451,6 +482,7 @@ private val MainTab.icon
         MainTab.Games -> COUIIcons.Play
         MainTab.Apps -> COUIIcons.Store
         MainTab.Search -> COUIIcons.Search
+        MainTab.Updates -> COUIIcons.Update
         MainTab.Hardening -> HardeningShieldIcon
         MainTab.Settings -> COUIIcons.Settings
     }
@@ -461,9 +493,16 @@ private val MainTab.labelRes
         MainTab.Games -> Res.string.nav_games
         MainTab.Apps -> Res.string.nav_apps
         MainTab.Search -> Res.string.nav_search
+        MainTab.Updates -> Res.string.nav_updates
         MainTab.Hardening -> Res.string.nav_hardening
         MainTab.Settings -> Res.string.nav_settings
     }
+
+@Composable
+private fun navigationBadgeCount(tab: MainTab, updateCount: Int): Int? {
+    if (!LocalEnableNavigationBadge.current || tab != MainTab.Updates || updateCount <= 0) return null
+    return updateCount
+}
 
 @Stable
 class MainPagerState(

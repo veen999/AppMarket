@@ -4,6 +4,8 @@ import top.app.market.domain.hardening.HardeningDetector
 import top.app.market.domain.hardening.HardeningMethod
 import top.app.market.domain.hardening.HardeningRecord
 import top.app.market.domain.hardening.HardeningStatus
+import top.app.market.domain.hardening.normalizedApkMd5
+import top.app.market.domain.hardening.normalizedApkSha256
 import top.app.market.domain.model.market.AppSource
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -82,6 +84,7 @@ internal object HardeningJson {
         put("versionCode", record.versionCode)
         put("versionName", record.versionName)
         put("apkSize", record.apkSize)
+        record.apkMd5?.let { put("apkMd5", it) }
         record.apkSha256?.let { put("apkSha256", it) }
         put("status", record.status.name)
         record.vendor?.let { put("vendor", it) }
@@ -123,7 +126,9 @@ internal object HardeningJson {
             versionCode = versionCode,
             versionName = str("versionName") ?: "",
             apkSize = long("apkSize") ?: 0L,
-            apkSha256 = str("apkSha256"),
+            // 两字段各自校验长度，不合规丢弃该字段不整单拒绝
+            apkMd5 = str("apkMd5").normalizedApkMd5(),
+            apkSha256 = str("apkSha256").normalizedApkSha256(),
             status = status,
             vendor = str("vendor"),
             evidence = (obj["evidence"] as? JsonArray)

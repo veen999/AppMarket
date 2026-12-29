@@ -66,6 +66,7 @@ import top.app.market.ui.component.blur.LocalPageBackdrop
 import top.app.market.ui.component.blur.rememberBlurBackdrop
 import top.app.market.ui.component.blur.rememberMaterialBackdropProvider
 import top.app.market.ui.component.blur.rememberPopupMaterialBlur
+import top.app.market.ui.component.recordForApp
 import top.app.market.ui.model.AppActionKind
 import top.app.market.domain.repository.HardeningRepository
 import top.app.market.ui.navigation.AppDetailPreloadManager
@@ -397,9 +398,7 @@ private fun SearchResultsList(
                 onCancel = viewModel::cancelDownload,
                 showSearchTags = true,
                 showSourceTag = state.sources.size > 1,
-                hardeningRecord = hardeningRecords[
-                    HardeningKey(app.source.token, app.packageName, app.versionCode)
-                ],
+                hardeningRecord = hardeningRecords.recordForApp(app),
             )
         }
 

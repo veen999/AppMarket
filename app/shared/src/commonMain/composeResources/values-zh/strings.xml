@@ -39,6 +39,11 @@
     <string name="share_link_copied">已复制链接</string>
     <string name="share_failed">分享失败</string>
     <string name="open_in_other_app_store">使用其他应用商店打开</string>
+    <string name="copy_direct_link">复制直链</string>
+    <string name="direct_link_copied">直链已复制</string>
+    <string name="direct_link_failed">获取直链失败</string>
+    <string name="about_github_hardening">GitHub（加固版）</string>
+    <string name="about_github_upstream">GitHub（原项目）</string>
     <string name="no_other_app_store">未找到其他应用商店</string>
     <string name="save_image">保存图片</string>
     <string name="downloading_short">下载中</string>
@@ -436,6 +441,10 @@
     <string name="hardening_clear_confirm">确定清空全部加固记录吗？此操作不可撤销。</string>
     <string name="hardening_cleared">加固记录已清空</string>
     <string name="hardening_records_count">已识别 %1$d 条</string>
+    <string name="hardening_pause">暂停</string>
+    <string name="hardening_resume">恢复</string>
+    <string name="hardening_paused">扫描已暂停</string>
+    <string name="hardening_pause_summary">暂停自动扫描；队列任务保留，手动立即识别不受影响</string>
     <string name="hardening_queue_progress">排队 %1$d · 扫描中 %2$d · 已完成 %3$d</string>
     <string name="hardening_queue_idle">队列空闲</string>
     <string name="hardening_channels">加固扫描渠道</string>

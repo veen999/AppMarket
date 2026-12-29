@@ -66,6 +66,7 @@ import top.app.market.ui.component.MainTabScaffold
 import top.app.market.ui.component.MarketEmptyState
 import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.PageVerticalPadding
+import top.app.market.ui.component.recordForApp
 import top.app.market.ui.model.AppActionKind
 import top.app.market.domain.repository.HardeningRepository
 import top.app.market.ui.navigation.AppDetailPreloadManager
@@ -279,9 +280,7 @@ fun CategoryTab(
                                     onResumeDownload = { viewModel.download(app, item.actionKind == AppActionKind.UPDATE) },
                                     onInstallDownloaded = viewModel::installDownloaded,
                                     onCancel = viewModel::cancelDownload,
-                                    hardeningRecord = hardeningRecords[
-                                        HardeningKey(app.source.token, app.packageName, app.versionCode)
-                                    ],
+                                    hardeningRecord = hardeningRecords.recordForApp(app),
                                 )
                             }
                             if (state.loadingMore) {

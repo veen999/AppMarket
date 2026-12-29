@@ -39,6 +39,15 @@
     <string name="share_link_copied">已經複製咗連結</string>
     <string name="share_failed">分享唔到</string>
     <string name="open_in_other_app_store">用第啲應用商店打開</string>
+    <string name="hardening_pause">暫停</string>
+    <string name="hardening_resume">恢復</string>
+    <string name="hardening_paused">掃描已暫停</string>
+    <string name="hardening_pause_summary">暫停自動掃描；佇列任務保留，手動立即識別不受影響</string>
+    <string name="copy_direct_link">複製直鏈</string>
+    <string name="direct_link_copied">直鏈已複製</string>
+    <string name="direct_link_failed">攞直鏈失敗</string>
+    <string name="about_github_hardening">GitHub（加固版）</string>
+    <string name="about_github_upstream">GitHub（原項目）</string>
     <string name="no_other_app_store">搵唔到第啲應用商店</string>
     <string name="save_image">儲存圖片</string>
     <string name="downloading_short">下載緊</string>

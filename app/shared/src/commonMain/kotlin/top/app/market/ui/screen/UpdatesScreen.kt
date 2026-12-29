@@ -84,6 +84,7 @@ import top.app.market.ui.component.MainTabScaffold
 import top.app.market.ui.component.MarketEmptyState
 import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.PageVerticalPadding
+import top.app.market.ui.component.recordForApp
 import top.app.market.ui.model.AppActionKind
 import top.app.market.ui.navigation.AppDetailPreloadManager
 import top.app.market.ui.util.appDisplayName
@@ -291,9 +292,7 @@ private fun UpdatesCardList(
                         onIgnoreOnce = { viewModel.ignoreOnce(app) },
                         onIgnorePermanent = { viewModel.ignorePermanently(app) },
                         actionText = updateActionText,
-                        hardeningRecord = hardeningRecords[
-                            HardeningKey(app.source.token, app.packageName, app.versionCode)
-                        ],
+                        hardeningRecord = hardeningRecords.recordForApp(app),
                     )
                 }
             }
