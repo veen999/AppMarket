@@ -50,6 +50,7 @@
     <string name="copy_direct_link">複製直鏈</string>
     <string name="direct_link_copied">直鏈已複製</string>
     <string name="direct_link_failed">攞直鏈失敗</string>
+    <string name="direct_link_needs_sign">該渠道下載地址需簽名標頭，無法直接開啟，未複製</string>
     <string name="about_github_hardening">GitHub（加固版）</string>
     <string name="about_github_upstream">GitHub（原項目）</string>
     <string name="no_other_app_store">搵唔到第啲應用商店</string>

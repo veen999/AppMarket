@@ -35,6 +35,7 @@ import org.jetbrains.compose.resources.getString
 import top.app.market.resources.Res
 import top.app.market.resources.direct_link_copied
 import top.app.market.resources.direct_link_failed
+import top.app.market.resources.direct_link_needs_sign
 
 const val APP_NOT_LISTED_MESSAGE = "应用商店尚未收录此应用"
 
@@ -137,9 +138,13 @@ class AppDetailViewModel(
         copyLinkJob = viewModelScope.launch {
             try {
                 val meta = sources.downloadMeta(app.source, app)
-                val url = meta.url.takeIf { it.startsWith("http", ignoreCase = true) }
+                val rawUrl = meta.url.takeIf { it.startsWith("http", ignoreCase = true) }
                     ?: meta.parts.firstOrNull { it.url.startsWith("http", ignoreCase = true) }?.url
-                if (url.isNullOrBlank()) {
+                val url = rawUrl?.let(::directLinkForCopy)
+                if (rawUrl != null && needsSignedHeaders(meta.requestHeaders)) {
+                    // 地址本身不带签名、靠请求头签名（如 OPPO 非元数据兜底）：复制出去打不开，明确告知不冒充直链
+                    uiPlatform.showToast(getString(Res.string.direct_link_needs_sign))
+                } else if (url.isNullOrBlank()) {
                     uiPlatform.showToast(getString(Res.string.direct_link_failed))
                 } else if (uiPlatform.copyToClipboard(url)) {
                     uiPlatform.showToast(getString(Res.string.direct_link_copied))
@@ -447,3 +452,15 @@ private suspend fun <T> loadOptionalSection(
         // Optional sections must never hold back or replace the basic detail content.
     }
 }
+
+/** 复制直链前处理：小米加速域名部分网络不可达，换同路径通用域名（实测无头可下）。 */
+internal fun directLinkForCopy(url: String): String =
+    url.replace(
+        "https://pfga-accelerate.market.xiaomi.com/",
+        "https://fgb0.market.xiaomi.com/",
+        ignoreCase = true,
+    )
+
+/** 下载靠签名请求头而非 URL 自带签名时，复制出去的地址无法直接打开。 */
+internal fun needsSignedHeaders(headers: Map<String, String>): Boolean =
+    headers.keys.any { it.lowercase() in setOf("sign", "sg", "authorization") }

@@ -11,6 +11,7 @@ import kotlin.test.assertTrue
 class OppoProtoTest {
     @Test
     fun recognizesChinaAndGlobalDownloadMetadataRoutes() {
+        assertTrue(isOppoDownloadMetadataUrl("https://api-cn.store.heytapmobi.com/download/v1/26279582"))
         assertTrue(isOppoDownloadMetadataUrl("https://api-cn.store.heytapmobi.com/download/v2/25925951"))
         assertTrue(isOppoDownloadMetadataUrl("https://api-store-gl.heytapmobile.com/download/v2/25925951"))
         assertTrue(
@@ -18,7 +19,14 @@ class OppoProtoTest {
                 "https://api-store-gl.heytapmobile.com/download/overseas/v2/com.example.app?version=1",
             ),
         )
+        assertTrue(isOppoDownloadMetadataUrl("https://api-cn.store.heytapmobi.com/download/v3/26279582"))
+        assertTrue(
+            isOppoDownloadMetadataUrl(
+                "https://api-store-gl.heytapmobile.com/download/overseas/v1/com.example.app",
+            ),
+        )
         assertFalse(isOppoDownloadMetadataUrl("https://cdn.example.com/download/v2/base.apk"))
+        assertFalse(isOppoDownloadMetadataUrl("https://api-cn.store.heytapmobi.com/card/store/v5/snippet/1"))
     }
 
     @Test

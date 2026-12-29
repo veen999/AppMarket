@@ -129,4 +129,12 @@ class CoolApkParserTest {
         assertEquals("Request invalid", extractCoolApkErrorMessage(errorPayload))
         assertFalse(parseCoolApkDetail("""{"data":{"apkname":"com.a","is_download_app":0}}""").downloadable)
     }
+
+    @Test
+    fun downloadEntryDetection() {
+        assertTrue(isCoolApkDownloadEntry("https://dl.coolapk.com/down?pn=a&id=1&h=x"))
+        assertFalse(
+            isCoolApkDownloadEntry("https://imtt.dd.qq.com/sjy.20029/apk/a.apk?fsname=a.apk"),
+        )
+    }
 }

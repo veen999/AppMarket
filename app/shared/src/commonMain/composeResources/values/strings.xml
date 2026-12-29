@@ -41,6 +41,7 @@
     <string name="copy_direct_link">Copy direct link</string>
     <string name="direct_link_copied">Direct link copied</string>
     <string name="direct_link_failed">Failed to get direct link</string>
+    <string name="direct_link_needs_sign">This channel's link needs signed headers and cannot be opened directly</string>
     <string name="about_github_hardening">GitHub (hardening edition)</string>
     <string name="about_github_upstream">GitHub (upstream)</string>
     <string name="no_other_app_store">No other app store was found</string>

@@ -6,6 +6,8 @@ import top.app.market.domain.hardening.AxmlParser
 import top.app.market.domain.hardening.DexInfo
 import top.app.market.domain.hardening.DexParser
 import top.app.market.domain.hardening.HardeningDetector
+import top.app.market.domain.hardening.HardeningStatus
+import top.app.market.domain.hardening.HardeningVerdict
 import top.app.market.domain.model.download.DownloadMeta
 import top.app.market.domain.model.download.DownloadPart
 import io.ktor.client.HttpClient
@@ -37,8 +39,48 @@ internal class RemoteRangeHardeningScanner(
 ) : HardeningRemoteScanner {
 
     override suspend fun scan(meta: DownloadMeta): RemoteHardeningScan {
-        val part = primaryPart(meta.parts)
-        val url = part.url.ifBlank { meta.url }
+        val base = primaryPart(meta.parts)
+        val (baseProbe, fileSize) = probePart(meta, base, isBase = true)
+        // 分包应用（如 Google Play）的 lib/*.so 在 config split 里，只扫 base 会漏检误报未加固：
+        // base + split 条目合并成一个探针再判定（dex/manifest 仍以 base 为准）。
+        val splitParts = meta.parts
+            .filter { it !== base && it.url.isNotBlank() && it.url != base.url }
+            .distinctBy { it.url }
+            .take(MAX_SPLIT_PARTS)
+        if (splitParts.isEmpty()) {
+            return RemoteHardeningScan(HardeningDetector.detect(baseProbe), fileSize)
+        }
+        val splitProbes = mutableListOf<RemoteApkProbe>()
+        val splitFailures = mutableListOf<String>()
+        for (part in splitParts) {
+            runCatching { probePart(meta, part, isBase = false).first }
+                .onSuccess { splitProbes += it }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    splitFailures += "split-scan-failed:${part.name.ifBlank { part.type }}"
+                }
+        }
+        val verdict = HardeningDetector.detect(MergedApkProbe(baseProbe, splitProbes))
+        val adjusted = when {
+            splitFailures.isEmpty() -> verdict
+            // split 没扫全时不能凭 base 就断言未加固；已命中加固的结论不受影响
+            verdict.status == HardeningStatus.NONE_DETECTED -> HardeningVerdict(
+                status = HardeningStatus.UNKNOWN,
+                evidence = verdict.evidence + splitFailures,
+                fakeCheckDone = verdict.fakeCheckDone,
+            )
+            else -> verdict.copy(evidence = verdict.evidence + splitFailures)
+        }
+        return RemoteHardeningScan(adjusted, fileSize)
+    }
+
+    /** 单个 part 的探针：尾部定长 → 中央目录 → 预取 manifest/dex（split 只取条目清单）。 */
+    private suspend fun probePart(
+        meta: DownloadMeta,
+        part: DownloadPart,
+        isBase: Boolean,
+    ): Pair<RemoteApkProbe, Long> {
+        val url = part.url.ifBlank { if (isBase) meta.url else "" }
         if (!url.startsWith("https://", ignoreCase = true) &&
             !(allowInsecureHttpForTest && url.startsWith("http://", ignoreCase = true))
         ) {
@@ -47,9 +89,10 @@ internal class RemoteRangeHardeningScanner(
                 "仅支持 https 包地址",
             )
         }
-        val knownSize = part.size.takeIf { it > 0L } ?: meta.size.takeIf { it > 0L } ?: 0L
+        // meta.size 是全部分包总大小，只在单包时才能当 base 大小用
+        val knownSize = part.size.takeIf { it > 0L }
+            ?: if (isBase && meta.parts.size <= 1) meta.size.takeIf { it > 0L } ?: 0L else 0L
         val fetcher = RangeFetcher(httpClient, url, meta.requestHeaders, knownSize, allowInsecureHttpForTest)
-        // 先取尾部定总长（大小未知时用后缀 Range，Content-Range 给总长）
         val fileSize = fetcher.resolveFileSize()
         val entries = CentralDirectoryReader.readEntries(fileSize) { offset, length ->
             fetcher.fetch(offset, length)
@@ -58,13 +101,15 @@ internal class RemoteRangeHardeningScanner(
             "中央目录解析失败（非 ZIP 或注释过长）",
         )
         val probe = RemoteApkProbe(fetcher, entries, meta.packageName)
-        probe.prepare()
-        val verdict = HardeningDetector.detect(probe)
-        return RemoteHardeningScan(verdict, fileSize)
+        if (isBase) probe.prepare()
+        return probe to fileSize
     }
 
     companion object {
         /** base part 选法照小米 primaryDownloadPart：name+type 都是 base → type base → 第一个。 */
+        /** 最多合并扫描的 split 数（防异常多分包把扫描拖爆）。 */
+        const val MAX_SPLIT_PARTS = 8
+
         fun primaryPart(parts: List<DownloadPart>): DownloadPart =
             parts.firstOrNull { it.name == "base" && it.type == "base" }
                 ?: parts.firstOrNull { it.type == "base" }
@@ -335,5 +380,24 @@ internal class RemoteApkProbe(
         const val DEX_HEAD_BYTES = 112
         const val LOCAL_HEADER_SLACK = 1024L
         const val MAX_ENTRY_WINDOW_BYTES = 8L * 1024 * 1024
+    }
+}
+
+/** base + split 合并探针：条目合并，entryHead 路由到条目所属 part，manifest/dex 以 base 为准。 */
+internal class MergedApkProbe(
+    private val base: RemoteApkProbe,
+    private val splits: List<RemoteApkProbe>,
+) : ApkProbe {
+    override val entries: List<ApkEntry> = base.entries + splits.flatMap { it.entries }
+    override val packageName: String? get() = base.packageName
+    override val applicationClass: String? get() = base.applicationClass
+    override val dexInfo: DexInfo? get() = base.dexInfo
+
+    override suspend fun entryHead(name: String, maxBytes: Int): ByteArray? {
+        if (base.entries.any { it.name == name }) return base.entryHead(name, maxBytes)
+        for (split in splits) {
+            if (split.entries.any { it.name == name }) return split.entryHead(name, maxBytes)
+        }
+        return null
     }
 }

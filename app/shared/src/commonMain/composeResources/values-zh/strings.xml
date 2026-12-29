@@ -42,6 +42,7 @@
     <string name="copy_direct_link">复制直链</string>
     <string name="direct_link_copied">直链已复制</string>
     <string name="direct_link_failed">获取直链失败</string>
+    <string name="direct_link_needs_sign">该渠道下载地址需签名头，无法直接打开，未复制</string>
     <string name="about_github_hardening">GitHub（加固版）</string>
     <string name="about_github_upstream">GitHub（原项目）</string>
     <string name="no_other_app_store">未找到其他应用商店</string>

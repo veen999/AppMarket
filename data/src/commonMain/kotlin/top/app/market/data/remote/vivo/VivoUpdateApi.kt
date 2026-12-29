@@ -490,6 +490,10 @@ internal data class ResolvedVivoAsset(
  * vivo 的下载地址是 302 入口，最终 CDN 是明文 http。下载器只接受 https 直链且不跟随重定向，
  * 这里跟随并把 http 升级为 https（校验 vivo 域名），同时取回真实 Content-Length 与 OSS md5。
  */
+/** HEAD 跟随重定向后的最终地址；非 vivo 域名时退回入口地址。 */
+internal fun vivoFinalDownloadUrl(requestUrl: String, fallback: String): String =
+    secureVivoDownloadUrl(requestUrl) ?: fallback
+
 internal suspend fun resolveVivoDownloadAsset(
     client: HttpClient,
     url: String,
@@ -508,7 +512,9 @@ internal suspend fun resolveVivoDownloadAsset(
             }
 
             in 200..299 -> return ResolvedVivoAsset(
-                url = current,
+                // client 默认跟随重定向：current 仍是 downloadApkFile 跳转入口，
+                // 必须取跟随后的最终 CDN 地址，否则复制直链复制到的是接口地址
+                url = vivoFinalDownloadUrl(response.call.request.url.toString(), current),
                 size = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()?.takeIf { it > 0L } ?: 0L,
                 md5 = response.headers["X-Oss-Meta-Md5"].orEmpty(),
             )

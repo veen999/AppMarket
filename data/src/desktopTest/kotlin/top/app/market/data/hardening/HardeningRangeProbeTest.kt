@@ -229,6 +229,79 @@ class HardeningRangeProbeTest {
         delegate.close()
     }
 
+
+    @Test
+    fun splitPartLibIsMergedIntoVerdict() = runBlocking {
+        // GP 分包形态：base 只有 dex，特征 .so 在 config split 里，只扫 base 会漏检
+        val base = TestApkBuilder.build(
+            listOf(TestApkBuilder.Entry("classes.dex", TestApkBuilder.dexBytes())),
+        )
+        val split = TestApkBuilder.build(
+            listOf(
+                TestApkBuilder.Entry(
+                    "lib/arm64-v8a/libjiagu_vip_a64.so",
+                    TestApkBuilder.elfBytes(),
+                ),
+            ),
+        )
+        val files = mapOf("/base.apk" to base, "/split.apk" to split)
+        val created = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            files.forEach { (path, apk) ->
+                createContext(path) { exchange ->
+                    val range = exchange.requestHeaders.getFirst("Range")!!
+                    val (start, end) = parseRange(range, apk.size)
+                    val body = apk.copyOfRange(start, end + 1)
+                    exchange.responseHeaders.add("Content-Range", "bytes $start-$end/${apk.size}")
+                    exchange.sendResponseHeaders(206, body.size.toLong())
+                    exchange.responseBody.use { it.write(body) }
+                }
+            }
+            start()
+        }
+        server = created
+        http = HttpClient(CIO)
+        val port = created.address.port
+        val meta = DownloadMeta(
+            appId = 0L,
+            packageName = "com.example.app",
+            displayName = "示例",
+            versionName = "1.0",
+            versionCode = 100L,
+            url = "http://127.0.0.1:$port/base.apk",
+            size = (base.size + split.size).toLong(),
+            parts = listOf(
+                DownloadPart("base", "base", "http://127.0.0.1:$port/base.apk", base.size.toLong()),
+                DownloadPart(
+                    "config.arm64_v8a", "split",
+                    "http://127.0.0.1:$port/split.apk", split.size.toLong(),
+                ),
+            ),
+            source = AppSource.GOOGLE_PLAY,
+        )
+        val result = scanner().scan(meta)
+        assertEquals(HardeningStatus.PROTECTED, result.verdict.status)
+        assertEquals("360企业版", result.verdict.vendor)
+        assertEquals(base.size.toLong(), result.apkSize)
+    }
+
+    @Test
+    fun splitFailureDoesNotClaimNoneDetected() = runBlocking {
+        val base = TestApkBuilder.build(
+            listOf(TestApkBuilder.Entry("classes.dex", TestApkBuilder.dexBytes())),
+        )
+        val url = startServer(base, supportRange = true)
+        val meta = meta(url, base.size.toLong()).copy(
+            parts = listOf(
+                DownloadPart("base", "base", url, base.size.toLong()),
+                // split 地址无效（非 https）：扫不全时结论必须是 UNKNOWN，不能报未加固
+                DownloadPart("config.arm64_v8a", "split", "not-a-url", 100L),
+            ),
+        )
+        val result = scanner().scan(meta)
+        assertEquals(HardeningStatus.UNKNOWN, result.verdict.status)
+        assertTrue(result.verdict.evidence.any { it.startsWith("split-scan-failed") })
+    }
+
     private fun ByteArray.indexOfSubsequence(needle: ByteArray): Int {
         outer@ for (i in 0..size - needle.size) {
             for (j in needle.indices) if (this[i + j] != needle[j]) continue@outer

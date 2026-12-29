@@ -519,13 +519,17 @@ internal class OppoApi(
     }
 }
 
+/**
+ * OPPO 下载元数据接口地址（需签名头，返回真实文件列表），不是 APK 直链。
+ * 版本段不写死 v1/v2：搜索结果给 v1、详情给 v2，将来 v3 同样要解析，
+ * 否则复制直链会把带签名的接口地址复制出去（浏览器打开 sign failed）。
+ */
 internal fun isOppoDownloadMetadataUrl(url: String): Boolean =
-    OPPO_DOWNLOAD_METADATA_PREFIXES.any { prefix -> url.startsWith(prefix, ignoreCase = true) }
+    OPPO_DOWNLOAD_METADATA_REGEX.containsMatchIn(url)
 
-private val OPPO_DOWNLOAD_METADATA_PREFIXES = listOf(
-    "https://api-cn.store.heytapmobi.com/download/v2/",
-    "https://api-store-gl.heytapmobile.com/download/v2/",
-    "https://api-store-gl.heytapmobile.com/download/overseas/v2/",
+private val OPPO_DOWNLOAD_METADATA_REGEX = Regex(
+    """^https://api(?:-cn\.store\.heytapmobi\.com|-store-gl\.heytapmobile\.com)/download/(?:overseas/)?v\d+/""",
+    RegexOption.IGNORE_CASE,
 )
 
 internal fun encodeOppoUpdateRequest(installed: List<InstalledPackage>): ByteArray {

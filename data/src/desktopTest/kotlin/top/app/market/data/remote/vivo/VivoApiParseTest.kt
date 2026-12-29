@@ -192,4 +192,23 @@ class VivoApiParseTest {
         assertEquals("该游戏资源准备中，敬请期待", blocked?.downloadBlockReason)
         assertEquals("", normal?.downloadBlockReason)
     }
+
+    @Test
+    fun finalDownloadUrlUsesRedirectedCdnNotEntry() {
+        // downloadApkFile 入口 302 到 CDN，复制直链必须是 CDN 地址
+        assertEquals(
+            "https://apkwificdn2-v6dl.vivo.com.cn/appstore/developer/apk/20261215/x.apk",
+            vivoFinalDownloadUrl(
+                "http://apkwificdn2-v6dl.vivo.com.cn/appstore/developer/apk/20261215/x.apk",
+                "https://appstore.vivo.com.cn/appinfo/downloadApkFile?id=40413",
+            ),
+        )
+        assertEquals(
+            "https://appstore.vivo.com.cn/appinfo/downloadApkFile?id=40413",
+            vivoFinalDownloadUrl(
+                "https://evil.example.com/x.apk",
+                "https://appstore.vivo.com.cn/appinfo/downloadApkFile?id=40413",
+            ),
+        )
+    }
 }

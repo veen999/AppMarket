@@ -3,6 +3,7 @@ package top.app.market.data.remote.coolapk
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
+import io.ktor.client.request.head
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
@@ -69,11 +70,25 @@ internal class CoolApkApi(
             "$COOLAPK_BASE_URL/apk/download?pn=${packageName.encodeURLParameter()}&aid=$appId&version=$versionCode&from=click"
         val response = noRedirectClient.get(url) { applyCoolApkHeaders() }
         val location = response.headers[HttpHeaders.Location]?.trim().orEmpty()
-        if (location.isNotBlank()) return httpsOf(location)
+        if (location.isNotBlank()) return resolveCoolApkFinalUrl(httpsOf(location))
         val body = runCatching { response.bodyAsText() }.getOrDefault("")
         throw MarketException(
             extractCoolApkErrorMessage(body) ?: "酷安暂无法获取下载链接（HTTP ${response.status.value}）",
         )
+    }
+
+    /**
+     * dl.coolapk.com/down 是跳转入口（无 UA 直接 403），再跟一跳到真实 CDN，
+     * 复制直链/下载器拿到的才是文件地址。跟随失败退回入口地址（浏览器带 UA 仍可下）。
+     */
+    private suspend fun resolveCoolApkFinalUrl(entryUrl: String): String {
+        if (!isCoolApkDownloadEntry(entryUrl)) return entryUrl
+        val location = runCatching {
+            noRedirectClient.head(entryUrl) {
+                header(HttpHeaders.UserAgent, COOLAPK_USER_AGENT)
+            }.headers[HttpHeaders.Location]?.trim().orEmpty()
+        }.getOrDefault("")
+        return location.takeIf { it.isNotBlank() }?.let(::httpsOf) ?: entryUrl
     }
 
     private fun HttpRequestBuilder.applyCoolApkHeaders() {
@@ -89,3 +104,8 @@ internal class CoolApkApi(
         header("X-Api-Version", "11")
     }
 }
+
+/** 酷安下载跳转入口（非文件直链）。 */
+internal fun isCoolApkDownloadEntry(url: String): Boolean =
+    url.startsWith("https://dl.coolapk.com/down", ignoreCase = true) ||
+        url.startsWith("http://dl.coolapk.com/down", ignoreCase = true)
