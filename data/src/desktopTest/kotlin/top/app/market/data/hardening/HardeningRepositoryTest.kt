@@ -815,4 +815,66 @@ class HardeningRepositoryTest {
         assertEquals(0L, oldDecoded.appId)
         assertEquals("", oldDecoded.openLink)
     }
+
+    @Test
+    fun loadRecordHitsDbOutsideCacheWindowAndValidatesVersion() = runBlocking {
+        val store = inMemoryHardeningStore()
+        fun seed(pkg: String, versionCode: Long, versionName: String, vendor: String, scannedAt: Long) =
+            store.upsertRecord(
+                HardeningRecord(
+                    packageName = pkg,
+                    versionCode = versionCode,
+                    versionName = versionName,
+                    status = HardeningStatus.PROTECTED,
+                    vendor = vendor,
+                    method = HardeningMethod.REMOTE_RANGE,
+                    source = AppSource.XIAOMI,
+                    appName = "应用-$pkg",
+                    scannedAt = scannedAt,
+                ),
+                now = scannedAt,
+            )
+        // 目标旧记录 + 3 条更新的记录，缓存窗口 2 时旧记录不在缓存
+        seed("com.example.old", 106, "1.0.6.FVJ", "影安", scannedAt = 1000)
+        seed("com.example.new1", 1, "1.0", "梆梆加固", scannedAt = 2000)
+        seed("com.example.new2", 1, "1.0", "梆梆加固", scannedAt = 3000)
+        seed("com.example.new3", 1, "1.0", "梆梆加固", scannedAt = 4000)
+        val fixture = Fixture(
+            store = store,
+            config = HardeningRepositoryImpl.Config(
+                schedulerPollMs = 30,
+                retryBaseDelayMs = 30,
+                cacheWindow = 2,
+            ),
+        )
+        try {
+            val repo = fixture.repository
+            // 等启动缓存窗口加载完（最新一条进缓存），旧记录应不在缓存
+            waitUntil { repo.recordFor(AppSource.XIAOMI, "com.example.new3", 1) != null }
+            assertNull(repo.recordFor(AppSource.XIAOMI, "com.example.old", 106))
+
+            // 详情载入：查 DB 命中并回填缓存
+            val loaded = repo.loadRecord(AppSource.XIAOMI, "com.example.old", 106, "1.0.6.FVJ")
+            assertEquals("影安", loaded?.vendor)
+            assertEquals("影安", repo.recordFor(AppSource.XIAOMI, "com.example.old", 106)?.vendor)
+
+            // versionCode 不一致但 versionName 相同：回退最近一条命中，别名键可查
+            val byName = repo.loadRecord(AppSource.XIAOMI, "com.example.old", 999, "1.0.6.FVJ")
+            assertEquals(106L, byName?.versionCode)
+            assertEquals("影安", repo.recordFor(AppSource.XIAOMI, "com.example.old", 999)?.vendor)
+
+            // versionName 不同（新版本）：不套旧结论
+            assertNull(repo.loadRecord(AppSource.XIAOMI, "com.example.old", 200, "2.0.0"))
+            // versionCode 已知但 versionName 未知：同样不回退
+            assertNull(repo.loadRecord(AppSource.XIAOMI, "com.example.old", 200, ""))
+            // 版本全未知：接受最近一条
+            assertEquals(
+                "影安",
+                repo.loadRecord(AppSource.XIAOMI, "com.example.old", 0, "")?.vendor,
+            )
+        } finally {
+            fixture.close()
+        }
+        Unit
+    }
 }

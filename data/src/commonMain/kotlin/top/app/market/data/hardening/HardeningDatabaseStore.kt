@@ -72,6 +72,14 @@ internal class HardeningDatabaseStore(driver: SqlDriver) {
                 .map { it.toRaw() },
         ).firstOrNull()
 
+    /** 某渠道某包最近一条记录（详情回退用，版本一致性由调用方校验）。 */
+    fun latestRecordByChannelPackage(channel: String, packageName: String): HardeningRecord? =
+        groupRows(
+            queries.selectLatestRecordByChannelPackage(channel, packageName)
+                .executeAsList()
+                .map { it.toRaw() },
+        ).firstOrNull()
+
     /** 启动缓存窗口：最近扫描的 [limit] 条。 */
     fun recentRecords(limit: Long): List<HardeningRecord> =
         groupRows(queries.selectRecentRecords(limit).executeAsList().map { it.toRaw() })
@@ -256,6 +264,12 @@ internal class HardeningDatabaseStore(driver: SqlDriver) {
 // 各 join 查询行结构相同，逐个转 RawRecord（生成类名随查询名）。
 
 private fun top.app.market.data.hardening.db.SelectRecordByKey.toRaw() = RawHardeningRow(
+    id, channel, package_name, version_code, version_name, apk_size, apk_sha256,
+    status, vendor, method, app_name, icon, rule_version, scanned_at, conflict,
+    fake_check_done, app_id, open_link, evidence_text,
+)
+
+private fun top.app.market.data.hardening.db.SelectLatestRecordByChannelPackage.toRaw() = RawHardeningRow(
     id, channel, package_name, version_code, version_name, apk_size, apk_sha256,
     status, vendor, method, app_name, icon, rule_version, scanned_at, conflict,
     fake_check_done, app_id, open_link, evidence_text,

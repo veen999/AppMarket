@@ -112,6 +112,9 @@ internal class HardeningRepositoryImpl(
     override val recordCount: StateFlow<Long> = _recordCount.asStateFlow()
 
     private val dbMutex = Mutex()
+
+    /** loadRecord 查 DB 无匹配的负缓存（本会话），防列表滚动反复查库；新记录落缓存时清同包条目。 */
+    private val loadRecordMisses = MutableStateFlow<Set<String>>(emptySet())
     private val settingsLoaded = CompletableDeferred<Unit>()
     private val wakeup = Channel<Unit>(Channel.CONFLATED)
     private val runningJobs = mutableMapOf<HardeningKey, Job>()
@@ -233,6 +236,49 @@ internal class HardeningRepositoryImpl(
             .maxByOrNull { it.scannedAt }
     }
 
+    /**
+     * 详情/列表载入：缓存 miss 查 DB 回填。缓存只装最近窗口（启动 500 条），
+     * 记录多了旧记录不在缓存，栏目分页查 DB 能显示、详情只查缓存会误报未识别。
+     * 精确键 miss 时回退该渠道该包最近一条，但必须版本对得上：versionName
+     * 非空要求相同；versionName 空且 versionCode 已知则不回退（新版本未扫）。
+     */
+    override suspend fun loadRecord(
+        source: AppSource?,
+        packageName: String,
+        versionCode: Long,
+        versionName: String,
+    ): HardeningRecord? {
+        val channel = source?.token ?: ""
+        recordFor(source, packageName, versionCode)
+            ?.takeIf { it.matchesVersion(versionCode, versionName) }
+            ?.let { return it }
+        val negativeKey = "$channel|$packageName|$versionCode|$versionName"
+        if (negativeKey in loadRecordMisses.value) return null
+        val exact = if (versionCode > 0L) {
+            db { it.recordByKey(HardeningKey(channel, packageName, versionCode)) }
+        } else {
+            null
+        }
+        if (exact != null) {
+            updateCache(exact)
+            return exact
+        }
+        val latest = db { it.latestRecordByChannelPackage(channel, packageName) }
+        if (latest != null && latest.matchesVersion(versionCode, versionName)) {
+            // 别名键挂到请求的 versionCode 上，详情/列表按精确键能命中
+            updateCache(latest, aliasVersionCode = versionCode)
+            return latest
+        }
+        loadRecordMisses.update { it + negativeKey }
+        return null
+    }
+
+    /** 记录能否代表请求版本：同 versionCode，或 versionName 相同，或版本全未知。 */
+    private fun HardeningRecord.matchesVersion(versionCode: Long, versionName: String): Boolean =
+        this.versionCode == versionCode ||
+            (versionName.isNotBlank() && this.versionName == versionName) ||
+            (versionCode <= 0L && versionName.isBlank())
+
     override suspend fun queryRecords(query: HardeningQuery): List<HardeningRecord> =
         db { it.queryRecords(query) }
 
@@ -247,8 +293,10 @@ internal class HardeningRepositoryImpl(
         scope.launch {
             settingsLoaded.await()
             val enabled = _settings.value.enabledChannels
-            if (enabled.isEmpty()) return@launch
             for (app in apps) {
+                // 缓存窗口外的旧记录先查 DB 回填，列表标签才显示（与渠道开关无关；
+                // loadRecord 内先查缓存并校验版本，无记录走负缓存不反复查库）
+                loadRecord(app.source, app.packageName, app.versionCode, app.versionName)
                 // 自动扫描只扫已启用渠道（默认全关）；手动/详情走 scanNow 不受此限
                 if (app.source !in enabled) continue
                 enqueueApp(app, category, priorityFor(category, detail = true), manual = false)
@@ -528,6 +576,7 @@ internal class HardeningRepositoryImpl(
         _scanning.value = emptySet()
         db { it.clearAll() }
         _records.value = emptyMap()
+        loadRecordMisses.value = emptySet()
         _recordCount.value = 0L
         refreshQueueState()
     }
@@ -915,13 +964,21 @@ internal class HardeningRepositoryImpl(
         return winner
     }
 
-    private fun updateCache(record: HardeningRecord) {
+    private fun updateCache(record: HardeningRecord, aliasVersionCode: Long = 0L) {
+        // 新记录进缓存后，同包的 loadRecord 负缓存作废，下次可再查
+        loadRecordMisses.update { misses ->
+            misses.filterNot { it.split('|').getOrNull(1) == record.packageName }.toSet()
+        }
         _records.update { current ->
             var next = current + (record.key to record)
             // versionCode 未知的列表项（0）靠别名键命中标签
             val recordSource = record.source
             if (record.versionCode > 0L && recordSource != null) {
                 next = next + (HardeningKey(recordSource.token, record.packageName, 0L) to record)
+            }
+            // loadRecord 按 versionName 回退命中时，请求的 versionCode 也挂别名键
+            if (aliasVersionCode > 0L && aliasVersionCode != record.versionCode && recordSource != null) {
+                next = next + (HardeningKey(recordSource.token, record.packageName, aliasVersionCode) to record)
             }
             if (next.size > CACHE_MAX) {
                 next.values.sortedByDescending { it.scannedAt }

@@ -81,10 +81,29 @@ class AppDetailViewModel(
         }
         val record = hardening?.recordFor(app.source, app.packageName, app.versionCode)
             ?: return null
+        // 防串行：包名/渠道必须一致；versionCode 可不一致（扫描靠 downloadMeta
+        // 解析真实 vc、详情 vc 可能为 0 或不同），此时要求 versionName 相同，
+        // 版本全未知时才接受最近一条，避免旧版本结论套到新版本。
         return record.takeIf {
             it.packageName == app.packageName &&
-                it.versionCode == app.versionCode &&
-                it.source == app.source
+                it.source == app.source &&
+                (it.versionCode == app.versionCode ||
+                    (app.versionName.isNotBlank() && it.versionName == app.versionName) ||
+                    (app.versionCode <= 0L && app.versionName.isBlank()))
+        }
+    }
+
+    /**
+     * 详情就绪后把加固记录从 DB 载入缓存（缓存只装最近窗口，旧记录不在缓存
+     * 时详情会误报未识别）。载入的记录按自身键进缓存，[hardeningRecordFor]
+     * 再校验与当前详情一致才展示，详情已切换也不会串行。
+     */
+    private fun loadHardeningRecord(app: MarketAppInfo) {
+        val repository = hardening ?: return
+        viewModelScope.launch {
+            runCatchingCancellable {
+                repository.loadRecord(app.source, app.packageName, app.versionCode, app.versionName)
+            }
         }
     }
 
@@ -141,6 +160,7 @@ class AppDetailViewModel(
                     isPlaceholder = false,
                 )
             }
+            loadHardeningRecord(prefetched.app)
             loadJob = viewModelScope.launch {
                 val resolved = runCatchingCancellable { prefetched.withInstalledState() }.getOrDefault(prefetched)
                 _uiState.update { state ->
@@ -166,6 +186,7 @@ class AppDetailViewModel(
                     isPlaceholder = true,
                 )
             }
+            loadHardeningRecord(preview)
         } else if (_uiState.value.detail == null) {
             _uiState.update { it.copy(loading = true, errorMessage = "", isPlaceholder = false) }
         }
@@ -184,6 +205,7 @@ class AppDetailViewModel(
                         isPlaceholder = false,
                     )
                 }
+                loadHardeningRecord(detail.app)
                 loadOptionalSections(source, detail)
             } catch (error: CancellationException) {
                 throw error

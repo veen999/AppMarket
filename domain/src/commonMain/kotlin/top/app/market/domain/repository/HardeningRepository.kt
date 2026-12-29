@@ -44,6 +44,19 @@ interface HardeningRepository {
     /** 查缓存记录（不查库）；无记录返回 null。 */
     fun recordFor(source: AppSource?, packageName: String, versionCode: Long): HardeningRecord?
 
+    /**
+     * 详情/列表打开时载入记录：先查缓存，miss 查 DB 并回填缓存（缓存只装最近
+     * 窗口，旧记录不在缓存时靠这里命中）。精确键 miss 时按渠道+包名取最近一条，
+     * 仅当 [versionName] 与记录相同（或 versionCode/versionName 都未知）才返回，
+     * 避免把旧版本结论套到新版本上。无匹配返回 null。
+     */
+    suspend fun loadRecord(
+        source: AppSource?,
+        packageName: String,
+        versionCode: Long,
+        versionName: String = "",
+    ): HardeningRecord? = recordFor(source, packageName, versionCode)
+
     /** 栏目分页查询（SQL 分页，不全量加载）。 */
     suspend fun queryRecords(query: HardeningQuery): List<HardeningRecord>
 

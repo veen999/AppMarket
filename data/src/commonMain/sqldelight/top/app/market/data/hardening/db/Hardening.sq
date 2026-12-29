@@ -112,6 +112,17 @@ LEFT JOIN hardening_evidence e ON e.record_id = r.id
 WHERE r.channel = ? AND r.package_name = ? AND r.version_code = ?
 ORDER BY e.sort_order ASC, e.id ASC;
 
+-- 某渠道某包最近一条记录（详情 versionCode 不一致/未知时回退，Kotlin 层校验 version_name）。
+selectLatestRecordByChannelPackage:
+SELECT r.*, e.evidence AS evidence_text
+FROM (
+    SELECT * FROM hardening_record
+    WHERE channel = ? AND package_name = ?
+    ORDER BY scanned_at DESC, id DESC LIMIT 1
+) r
+LEFT JOIN hardening_evidence e ON e.record_id = r.id
+ORDER BY e.sort_order ASC, e.id ASC;
+
 -- 启动缓存窗口：最近扫描的 N 条（栏目全量走分页查询，不全量加载）。
 selectRecentRecords:
 SELECT r.*, e.evidence AS evidence_text
