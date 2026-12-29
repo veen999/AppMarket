@@ -50,6 +50,10 @@ data class HardeningRecord(
     val conflict: Boolean = false,
     /** 伪加固校验是否完整执行过；远程只命中文件名时为 false，置信度降一档。 */
     val fakeCheckDone: Boolean = false,
+    /** 渠道内 appId 快照（栏目点详情/安装用；本地/导入无渠道为 0）。 */
+    val appId: Long = 0L,
+    /** 渠道下载链接快照（MarketAppInfo.openLink；无为 ""）。 */
+    val openLink: String = "",
 ) {
     val key: HardeningKey get() = HardeningKey(source?.token ?: "", packageName, versionCode)
 }

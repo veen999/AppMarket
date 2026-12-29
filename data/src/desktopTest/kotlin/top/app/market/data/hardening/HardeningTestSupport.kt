@@ -78,8 +78,10 @@ internal fun testApp(
     versionCode: Long = 100L,
     source: AppSource = AppSource.XIAOMI,
     apkSize: Long = 1_000_000L,
+    appId: Long = 1L,
+    openLink: String = "",
 ): MarketAppInfo = MarketAppInfo(
-    appId = 1L,
+    appId = appId,
     packageName = packageName,
     displayName = "示例应用-$packageName",
     publisherName = "示例",
@@ -88,6 +90,7 @@ internal fun testApp(
     icon = "https://example.com/icon.png",
     apkSize = apkSize,
     ratingScore = 0.0,
+    openLink = openLink,
     source = source,
 )
 
@@ -142,6 +145,7 @@ internal class FakeMarketSourceRepository : MarketSourceRepository {
         appId: Long,
         packageName: String,
         externalQuery: String?,
+        displayName: String?,
     ): AppDetail = error("not used")
 
     override suspend fun appComments(source: AppSource, app: MarketAppInfo): AppComments =

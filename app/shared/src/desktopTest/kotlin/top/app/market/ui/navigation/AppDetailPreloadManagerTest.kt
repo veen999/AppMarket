@@ -121,6 +121,7 @@ class AppDetailPreloadManagerTest {
             appId: Long,
             packageName: String,
             externalQuery: String?,
+            displayName: String?,
         ): AppDetail {
             requestedPackages += packageName
             return sampleDetail(appId, packageName, source)

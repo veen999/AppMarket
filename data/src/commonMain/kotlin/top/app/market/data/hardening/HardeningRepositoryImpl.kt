@@ -793,6 +793,9 @@ internal class HardeningRepositoryImpl(
                 ruleVersion = HardeningDetector.RULE_VERSION,
                 scannedAt = now,
                 fakeCheckDone = scan.verdict.fakeCheckDone,
+                appId = app?.appId?.takeIf { it > 0L } ?: historical?.appId ?: meta.appId,
+                openLink = app?.openLink?.takeIf { it.isNotBlank() }
+                    ?: historical?.downloadUrl ?: "",
             )
             writeRecordMerged(record)
             db { it.markTaskDone(task.id, clock()) }
@@ -862,6 +865,9 @@ internal class HardeningRepositoryImpl(
             icon = app?.icon ?: historical?.icon ?: "",
             ruleVersion = HardeningDetector.RULE_VERSION,
             scannedAt = now,
+            appId = app?.appId ?: historical?.appId ?: 0L,
+            openLink = app?.openLink?.takeIf { it.isNotBlank() }
+                ?: historical?.downloadUrl ?: "",
         )
         writeRecordMerged(record)
         db { it.markTaskFailed(task.id, reason, clock()) }

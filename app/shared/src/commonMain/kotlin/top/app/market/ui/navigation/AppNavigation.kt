@@ -135,6 +135,7 @@ fun AppNavigation(
                     packageName = route.packageName,
                     externalQuery = route.externalQuery,
                     source = route.source,
+                    displayName = route.displayName,
                     onOpenDetail = {
                         preloadManager.rememberPreview(it)
                         navigator.push(

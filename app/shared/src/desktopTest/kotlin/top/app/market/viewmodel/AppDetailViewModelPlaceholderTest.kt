@@ -173,6 +173,7 @@ class AppDetailViewModelPlaceholderTest {
             appId: Long,
             packageName: String,
             externalQuery: String?,
+            displayName: String?,
         ): AppDetail {
             appDetailRequests++
             return onDetail(source, appId, packageName, externalQuery)

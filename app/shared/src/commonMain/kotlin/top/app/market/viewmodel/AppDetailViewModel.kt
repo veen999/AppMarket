@@ -125,6 +125,7 @@ class AppDetailViewModel(
         packageName: String,
         externalQuery: String? = null,
         source: AppSource = AppSource.XIAOMI,
+        displayName: String? = null,
     ) {
         if (loadJob?.isActive == true) return
         if (_uiState.value.detail != null && !_uiState.value.isPlaceholder) return
@@ -171,7 +172,8 @@ class AppDetailViewModel(
 
         loadJob = viewModelScope.launch {
             try {
-                val detail = sources.appDetail(source, appId, packageName, externalQuery).withInstalledState()
+                val detail = sources.appDetail(source, appId, packageName, externalQuery, displayName)
+                    .withInstalledState()
                 preloadManager.putDetail(detail)
                 _uiState.update {
                     it.copy(

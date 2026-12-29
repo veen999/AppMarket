@@ -44,6 +44,7 @@ interface MarketSourceRepository {
         appId: Long,
         packageName: String,
         externalQuery: String? = null,
+        displayName: String? = null,
     ): AppDetail
 
     suspend fun appComments(source: AppSource, app: MarketAppInfo): AppComments

@@ -51,6 +51,8 @@ internal class HardeningDatabaseStore(driver: SqlDriver) {
             now,
             if (record.conflict) 1L else 0L,
             if (record.fakeCheckDone) 1L else 0L,
+            record.appId,
+            record.openLink,
         )
         val id = queries.selectRecordIdByKey(
             record.source?.token ?: "",
@@ -231,6 +233,8 @@ internal class HardeningDatabaseStore(driver: SqlDriver) {
                 scannedAt = row.scannedAt,
                 conflict = row.conflict != 0L,
                 fakeCheckDone = row.fakeCheckDone != 0L,
+                appId = row.appId,
+                openLink = row.openLink,
             )
         }
     }
@@ -254,25 +258,25 @@ internal class HardeningDatabaseStore(driver: SqlDriver) {
 private fun top.app.market.data.hardening.db.SelectRecordByKey.toRaw() = RawHardeningRow(
     id, channel, package_name, version_code, version_name, apk_size, apk_sha256,
     status, vendor, method, app_name, icon, rule_version, scanned_at, conflict,
-    fake_check_done, evidence_text,
+    fake_check_done, app_id, open_link, evidence_text,
 )
 
 private fun top.app.market.data.hardening.db.SelectRecentRecords.toRaw() = RawHardeningRow(
     id, channel, package_name, version_code, version_name, apk_size, apk_sha256,
     status, vendor, method, app_name, icon, rule_version, scanned_at, conflict,
-    fake_check_done, evidence_text,
+    fake_check_done, app_id, open_link, evidence_text,
 )
 
 private fun top.app.market.data.hardening.db.QueryRecordsPage.toRaw() = RawHardeningRow(
     id, channel, package_name, version_code, version_name, apk_size, apk_sha256,
     status, vendor, method, app_name, icon, rule_version, scanned_at, conflict,
-    fake_check_done, evidence_text,
+    fake_check_done, app_id, open_link, evidence_text,
 )
 
 private fun top.app.market.data.hardening.db.SelectRecordsPage.toRaw() = RawHardeningRow(
     id, channel, package_name, version_code, version_name, apk_size, apk_sha256,
     status, vendor, method, app_name, icon, rule_version, scanned_at, conflict,
-    fake_check_done, evidence_text,
+    fake_check_done, app_id, open_link, evidence_text,
 )
 
 /** join 证据查询的中间行（一条记录多行，groupRows 按 id 合并证据）。 */
@@ -293,5 +297,7 @@ private data class RawHardeningRow(
     val scannedAt: Long,
     val conflict: Long,
     val fakeCheckDone: Long,
+    val appId: Long,
+    val openLink: String,
     val evidenceText: String?,
 )

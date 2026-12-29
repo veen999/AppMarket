@@ -1,0 +1,6 @@
+-- 2 -> 3：记录补存渠道 appId 与下载链接（open_link）。
+-- 此前只存 channel+package+version，加固栏目点详情时 appId=0，
+-- OPPO 等渠道只能用包名搜索反查，搜不到报未收录/无下载地址。
+-- 老记录两列为默认值 0/''，重扫或导入新 JSON 后经合并补齐。
+ALTER TABLE hardening_record ADD COLUMN app_id INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE hardening_record ADD COLUMN open_link TEXT NOT NULL DEFAULT '';

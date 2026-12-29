@@ -20,7 +20,9 @@ CREATE TABLE hardening_record (
     scanned_at INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL DEFAULT 0,
     conflict INTEGER NOT NULL DEFAULT 0,
-    fake_check_done INTEGER NOT NULL DEFAULT 0
+    fake_check_done INTEGER NOT NULL DEFAULT 0,
+    app_id INTEGER NOT NULL DEFAULT 0,
+    open_link TEXT NOT NULL DEFAULT ''
 );
 
 CREATE UNIQUE INDEX idx_hardening_record_key
@@ -73,8 +75,8 @@ upsertRecord:
 INSERT INTO hardening_record (
     channel, package_name, version_code, version_name, apk_size, apk_sha256,
     status, vendor, method, app_name, icon, rule_version, scanned_at, updated_at,
-    conflict, fake_check_done
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    conflict, fake_check_done, app_id, open_link
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (channel, package_name, version_code) DO UPDATE SET
     version_name = excluded.version_name,
     apk_size = excluded.apk_size,
@@ -88,7 +90,9 @@ ON CONFLICT (channel, package_name, version_code) DO UPDATE SET
     scanned_at = excluded.scanned_at,
     updated_at = excluded.updated_at,
     conflict = excluded.conflict,
-    fake_check_done = excluded.fake_check_done;
+    fake_check_done = excluded.fake_check_done,
+    app_id = excluded.app_id,
+    open_link = excluded.open_link;
 
 selectRecordIdByKey:
 SELECT id FROM hardening_record

@@ -90,6 +90,7 @@ internal class MarketSourceRepositoryImpl(
         appId: Long,
         packageName: String,
         externalQuery: String?,
+        displayName: String?,
     ): AppDetail = when (source) {
         AppSource.XIAOMI -> market.appDetail(appId, packageName, externalQuery)
         AppSource.VIVO -> vivo.appDetail(
@@ -101,7 +102,7 @@ internal class MarketSourceRepositoryImpl(
             resolveStoreAppId(source, packageName, appId) { wandoujia.search(it, 0) },
         )
 
-        AppSource.OPPO -> oppo.appDetail(appId, packageName, externalQuery)
+        AppSource.OPPO -> oppo.appDetail(appId, packageName, externalQuery, displayName)
         AppSource.SAMSUNG -> samsung.appDetail(appId, packageName, externalQuery)
         AppSource.HONOR -> honor.appDetail(appId, packageName)
         AppSource.HUAWEI -> huawei.appDetail(appId, packageName)

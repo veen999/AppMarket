@@ -94,6 +94,8 @@ internal object HardeningJson {
         put("scannedAt", record.scannedAt)
         if (record.conflict) put("conflict", true)
         put("fakeCheckDone", record.fakeCheckDone)
+        if (record.appId > 0L) put("appId", record.appId)
+        if (record.openLink.isNotBlank()) put("openLink", record.openLink)
     }
 
     private fun recordFromJson(
@@ -134,6 +136,9 @@ internal object HardeningJson {
             scannedAt = long("scannedAt") ?: 0L,
             conflict = str("conflict")?.toBooleanStrictOrNull() ?: false,
             fakeCheckDone = str("fakeCheckDone")?.toBooleanStrictOrNull() ?: false,
+            // 旧版导出无此二字段，缺省 0/"" 兼容导入
+            appId = long("appId") ?: 0L,
+            openLink = str("openLink") ?: "",
         )
     }
 }

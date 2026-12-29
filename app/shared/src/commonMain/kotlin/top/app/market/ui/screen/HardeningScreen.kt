@@ -431,7 +431,7 @@ private fun SourceFilterChips(
 
 /** 记录快照转列表行模型（栏目行复用 AppRow；本地/导入无渠道时详情按小米源打开）。 */
 private fun HardeningRecord.toMarketAppInfo(publisher: String): MarketAppInfo = MarketAppInfo(
-    appId = 0L,
+    appId = appId,
     packageName = packageName,
     displayName = appName.ifBlank { packageName },
     publisherName = publisher,
@@ -441,5 +441,6 @@ private fun HardeningRecord.toMarketAppInfo(publisher: String): MarketAppInfo = 
     icon = icon.ifBlank { if (source == null) installedAppIconUri(packageName) else "" },
     apkSize = apkSize,
     ratingScore = 0.0,
+    openLink = openLink,
     source = source ?: AppSource.XIAOMI,
 )

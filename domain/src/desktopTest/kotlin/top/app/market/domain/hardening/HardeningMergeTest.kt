@@ -18,6 +18,8 @@ class HardeningMergeTest {
         scannedAt: Long = 1000,
         appName: String = "",
         icon: String = "",
+        appId: Long = 0,
+        openLink: String = "",
         versionName: String = "",
         apkSize: Long = 0,
     ): HardeningRecord = HardeningRecord(
@@ -32,6 +34,8 @@ class HardeningMergeTest {
         appName = appName,
         icon = icon,
         scannedAt = scannedAt,
+        appId = appId,
+        openLink = openLink,
     )
 
     @Test
@@ -135,6 +139,28 @@ class HardeningMergeTest {
             record(vendor = "360加固", scannedAt = 2000),
         )
         assertFalse(same.conflict)
+    }
+
+    @Test
+    fun appIdAndOpenLinkFilledFromLoser() {
+        // 胜者（本地）无 appId/openLink，败者（远程）有：补齐，栏目点详情才打得开
+        val local = record(method = HardeningMethod.LOCAL)
+        val remote = record(
+            method = HardeningMethod.REMOTE_RANGE,
+            scannedAt = 9999,
+            appId = 42,
+            openLink = "https://example.com/app.apk",
+        )
+        val merged = HardeningMerge.merge(local, remote)
+        assertEquals(42L, merged.appId)
+        assertEquals("https://example.com/app.apk", merged.openLink)
+        // 胜者已有则不被败者覆盖
+        val merged2 = HardeningMerge.merge(
+            record(method = HardeningMethod.LOCAL, appId = 7, openLink = "https://a"),
+            remote,
+        )
+        assertEquals(7L, merged2.appId)
+        assertEquals("https://a", merged2.openLink)
     }
 
     @Test

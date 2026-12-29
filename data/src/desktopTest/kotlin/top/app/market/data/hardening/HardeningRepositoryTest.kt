@@ -744,4 +744,75 @@ class HardeningRepositoryTest {
         }
         Unit
     }
+    @Test
+    fun scanStoresAppIdOpenLinkAndBackfillsOldRecord() = runBlocking {
+        val store = inMemoryHardeningStore()
+        // 老记录：无 appId/openLink（迁移后默认值）
+        store.upsertRecord(
+            HardeningRecord(
+                packageName = "com.example.app",
+                versionCode = 100,
+                status = HardeningStatus.PROTECTED,
+                vendor = "梆梆加固",
+                method = HardeningMethod.REMOTE_RANGE,
+                source = AppSource.OPPO,
+                appName = "示例应用",
+                scannedAt = 1000,
+            ),
+            now = 1000,
+        )
+        val fixture = Fixture(store = store)
+        try {
+            // 重扫（手动）带真实 appId/openLink，落库并补齐
+            fixture.repository.scanNow(
+                testApp(
+                    source = AppSource.OPPO,
+                    appId = 4242L,
+                    openLink = "https://example.com/meta",
+                ),
+            )
+            waitUntil {
+                store.recordByKey(HardeningKey("oppo", "com.example.app", 100))?.appId == 4242L
+            }
+            val record = store.recordByKey(HardeningKey("oppo", "com.example.app", 100))
+            assertEquals("https://example.com/meta", record?.openLink)
+            // 栏目分页查询同样读回
+            val page = store.queryRecords(HardeningQuery())
+            assertEquals(4242L, page.first().appId)
+            assertEquals("https://example.com/meta", page.first().openLink)
+        } finally {
+            fixture.close()
+        }
+        Unit
+    }
+
+    @Test
+    fun jsonExportImportAppIdOpenLinkAndOldJsonCompatible() {
+        val record = HardeningRecord(
+            packageName = "com.example.app",
+            versionCode = 100,
+            status = HardeningStatus.PROTECTED,
+            vendor = "梆梆加固",
+            method = HardeningMethod.REMOTE_RANGE,
+            source = AppSource.OPPO,
+            appName = "示例应用",
+            scannedAt = 1000,
+            appId = 4242L,
+            openLink = "https://example.com/meta",
+        )
+        val exported = HardeningJson.encodeExport(listOf(record), exportedAt = 2000)
+        val decoded = HardeningJson.decodeImport(exported).single()
+        assertEquals(4242L, decoded.appId)
+        assertEquals("https://example.com/meta", decoded.openLink)
+        // 旧版导出无 appId/openLink 字段：导入不失败，默认 0/""
+        val oldJson = """
+            {"format":"appmarket-hardening","version":1,"exportedAt":1,"ruleVersion":1,
+             "records":[{"source":"oppo","packageName":"com.example.app","versionCode":100,
+              "status":"PROTECTED","vendor":"梆梆加固","method":"REMOTE_RANGE",
+              "appName":"示例应用","icon":"","scannedAt":1000,"fakeCheckDone":true}]}
+        """.trimIndent()
+        val oldDecoded = HardeningJson.decodeImport(oldJson).single()
+        assertEquals(0L, oldDecoded.appId)
+        assertEquals("", oldDecoded.openLink)
+    }
 }

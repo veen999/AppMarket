@@ -125,9 +125,14 @@ internal class OppoApi(
         )
     }
 
-    suspend fun appDetail(appId: Long, packageName: String, externalQuery: String?): AppDetail {
+    suspend fun appDetail(
+        appId: Long,
+        packageName: String,
+        externalQuery: String?,
+        displayName: String? = null,
+    ): AppDetail {
         val profile = profileStore.load(AppSource.OPPO)
-        val resource = appResource(profile, appId, packageName, externalQuery)
+        val resource = appResource(profile, appId, packageName, externalQuery, displayName)
         val app = toApp(resource)
         return AppDetail(
             app = app,
@@ -152,10 +157,17 @@ internal class OppoApi(
         appId: Long,
         packageName: String,
         externalQuery: String?,
+        displayName: String? = null,
     ): OppoResource {
         val resolvedId = if (appId > 0L) appId else {
             val query = externalQuery?.substringAfter("id=", "").orEmpty().ifBlank { packageName }
-            search(query, 0).items.firstOrNull { it.packageName == packageName || query == it.packageName }?.appId ?: 0L
+            // 包名搜索反查不到时再按应用名搜一次（加固栏目老记录无 appId 的兜底），仍按包名匹配防串行
+            search(query, 0).items.firstOrNull { it.packageName == packageName || query == it.packageName }?.appId
+                ?: displayName?.takeIf { it.isNotBlank() && it != query }
+                    ?.let { name ->
+                        search(name, 0).items.firstOrNull { it.packageName == packageName }?.appId
+                    }
+                ?: 0L
         }
         if (resolvedId <= 0L) throw MarketException("OPPO 未收录该应用")
         val detailPath = "/detail/v5/$resolvedId"
@@ -183,7 +195,9 @@ internal class OppoApi(
 
     suspend fun downloadMeta(app: MarketAppInfo): DownloadMeta {
         val profile = profileStore.load(AppSource.OPPO)
-        val resource = runCatching { appResource(profile, app.appId, app.packageName, null) }.getOrNull()
+        val resource = runCatching {
+            appResource(profile, app.appId, app.packageName, null, app.displayName)
+        }.getOrNull()
         return downloadMetaInternal(app, profile, resource)
     }
 

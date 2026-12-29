@@ -243,13 +243,14 @@ fun AppDetailScreen(
     packageName: String,
     externalQuery: String? = null,
     source: AppSource = AppSource.XIAOMI,
+    displayName: String = "",
     onOpenDetail: (MarketAppInfo) -> Unit,
     onOpenHistory: (MarketAppInfo) -> Unit,
     onBack: () -> Unit,
 ) {
     val uiPlatform = koinInject<UiPlatform>()
     LaunchedEffect(appId, packageName, externalQuery, source) {
-        viewModel.load(appId, packageName, externalQuery, source)
+        viewModel.load(appId, packageName, externalQuery, source, displayName)
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val downloadStates = viewModel.downloadStates.collectAsStateWithLifecycle()

@@ -40,6 +40,8 @@ object HardeningMerge {
             versionName = winner.versionName.ifBlank { loser.versionName },
             apkSize = if (winner.apkSize > 0) winner.apkSize else loser.apkSize,
             apkSha256 = winner.apkSha256 ?: loser.apkSha256,
+            appId = if (winner.appId > 0) winner.appId else loser.appId,
+            openLink = winner.openLink.ifBlank { loser.openLink },
             conflict = winner.conflict || conflict,
         )
     }

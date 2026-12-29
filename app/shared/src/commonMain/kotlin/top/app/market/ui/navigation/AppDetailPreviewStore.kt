@@ -110,6 +110,7 @@ class AppDetailPreloadManager(
                             appId = app.appId,
                             packageName = app.packageName,
                             externalQuery = null,
+                            displayName = app.displayName,
                         )
                         putDetail(detail)
                     }
