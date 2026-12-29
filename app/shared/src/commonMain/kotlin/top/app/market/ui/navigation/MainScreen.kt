@@ -36,6 +36,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -52,27 +57,27 @@ import top.app.market.platform.UiPlatform
 import top.app.market.resources.Res
 import top.app.market.resources.nav_apps
 import top.app.market.resources.nav_games
+import top.app.market.resources.nav_hardening
 import top.app.market.resources.nav_search
 import top.app.market.resources.nav_settings
 import top.app.market.resources.nav_today
-import top.app.market.resources.nav_updates
 import top.app.market.ui.component.FloatingBottomBar
 import top.app.market.ui.component.FloatingBottomBarItem
 import top.app.market.ui.component.blur.BlurredBar
 import top.app.market.ui.component.blur.rememberBlurBackdrop
 import top.app.market.domain.model.market.AppCategory
 import top.app.market.ui.screen.CategoryTab
+import top.app.market.ui.screen.HardeningTab
 import top.app.market.ui.screen.SearchTab
 import top.app.market.ui.screen.SettingsTab
 import top.app.market.ui.screen.TodayTab
-import top.app.market.ui.screen.UpdatesTab
 import top.app.market.ui.theme.LocalEnableFloatingBottomBar
 import top.app.market.ui.theme.LocalEnableFloatingBottomBarBlur
-import top.app.market.ui.theme.LocalEnableNavigationBadge
 import top.app.market.ui.util.rememberIsWideScreen
 import top.app.market.viewmodel.InstallerSettingsViewModel
 import top.app.market.viewmodel.SearchViewModel
 import top.app.market.viewmodel.CategoryViewModel
+import top.app.market.viewmodel.HardeningViewModel
 import top.app.market.viewmodel.TodayViewModel
 import top.app.market.viewmodel.UpdatesViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -81,8 +86,6 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
-import io.github.suqi8.coui.kmp.basic.Badge
-import io.github.suqi8.coui.kmp.basic.BadgeBox
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.NavigationBar
 import io.github.suqi8.coui.kmp.basic.NavigationBarItem
@@ -99,12 +102,11 @@ import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.icon.extended.Search
 import io.github.suqi8.coui.kmp.icon.extended.Settings
 import io.github.suqi8.coui.kmp.icon.extended.Store
-import io.github.suqi8.coui.kmp.icon.extended.Update
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlin.math.abs
 
-// 主页签集合按平台能力裁剪：桌面端（无法扫描已装应用 / 安装）不含「更新」。
-private enum class MainTab { Today, Games, Apps, Updates, Search, Settings }
+// 主页签 6 个：今日/游戏/应用/搜索/加固/设置。「更新」已移入设置子页面（Route.Updates）。
+private enum class MainTab { Today, Games, Apps, Search, Hardening, Settings }
 
 @Composable
 fun MainPage(
@@ -114,6 +116,7 @@ fun MainPage(
     installerSettingsViewModel: InstallerSettingsViewModel,
     todayViewModel: TodayViewModel,
     categoryViewModel: CategoryViewModel,
+    hardeningViewModel: HardeningViewModel,
     pendingSearchKeyword: String? = null,
     onPendingSearchConsumed: () -> Unit = {},
 ) {
@@ -123,7 +126,6 @@ fun MainPage(
     val preferencesInitialized by themePreferences.initialized.collectAsStateWithLifecycle()
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
     val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
-    val updatesState by updatesViewModel.uiState.collectAsStateWithLifecycle()
     val enabledTabs by themePreferences.enabledTabs.collectAsStateWithLifecycle()
     val appManagementSupported = uiPlatform.packageInstallationSupported
     val tabs = remember(appManagementSupported, enabledTabs) {
@@ -131,11 +133,21 @@ fun MainPage(
             if ("today" in enabledTabs) add(MainTab.Today)
             if ("games" in enabledTabs) add(MainTab.Games)
             if ("apps" in enabledTabs) add(MainTab.Apps)
-            if (appManagementSupported && "updates" in enabledTabs) add(MainTab.Updates)
             if ("search" in enabledTabs) add(MainTab.Search)
+            if ("hardening" in enabledTabs) add(MainTab.Hardening)
             add(MainTab.Settings)
         }.ifEmpty {
             listOf(MainTab.Today, MainTab.Settings)
+        }
+    }
+    // 老用户迁移：首次升级把「加固」页签补入 enabledTabs 并落盘；
+    // 用同集合内的标记 token 区分「从未迁移」与「用户主动关掉」，关掉后不再补。
+    val migrationScope = rememberCoroutineScope()
+    LaunchedEffect(preferencesInitialized, enabledTabs) {
+        if (preferencesInitialized && HARDENING_TAB_MIGRATED !in enabledTabs) {
+            migrationScope.launch {
+                themePreferences.setEnabledTabs(enabledTabs + "hardening" + HARDENING_TAB_MIGRATED)
+            }
         }
     }
     val searchPage = tabs.indexOf(MainTab.Search)
@@ -231,7 +243,7 @@ fun MainPage(
                     viewModel = todayViewModel,
                     updatesViewModel = updatesViewModel.takeIf { appManagementSupported },
                     bottomPadding = bottomPadding,
-                    onClickViewUpdates = { tabs.indexOf(MainTab.Updates).takeIf { it >= 0 }?.let(mainPagerState::animateToPage) },
+                    onClickViewUpdates = { navigator.push(Route.Updates) },
                     onClickArticle = { article ->
                         navigator.push(Route.TodayArticle(article.rId))
                     },
@@ -253,19 +265,19 @@ fun MainPage(
                     isCurrentPage = selectedPage == tabs.indexOf(MainTab.Apps),
                 )
 
-                MainTab.Updates -> UpdatesTab(
-                    viewModel = updatesViewModel,
-                    bottomPadding = bottomPadding,
-                    onOpenDetail = openDetail,
-                    isCurrentPage = selectedPage == tabs.indexOf(MainTab.Updates),
-                )
-
                 MainTab.Search -> SearchTab(
                     viewModel = searchViewModel,
                     bottomPadding = bottomPadding,
                     onOpenDetail = openDetail,
                     isCurrentPage = selectedPage == searchPage,
                     focusRequestId = searchFocusRequestId,
+                )
+
+                MainTab.Hardening -> HardeningTab(
+                    viewModel = hardeningViewModel,
+                    bottomPadding = bottomPadding,
+                    onOpenDetail = openDetail,
+                    isCurrentPage = selectedPage == tabs.indexOf(MainTab.Hardening),
                 )
 
                 MainTab.Settings -> SettingsTab(
@@ -284,6 +296,11 @@ fun MainPage(
                     onNavigateInstalledApps = { navigator.push(Route.InstalledApps) },
                     onNavigateAbout = { navigator.push(Route.About) },
                     onNavigateTheme = { navigator.push(Route.ThemeSettings) },
+                    onNavigateUpdates = { navigator.push(Route.Updates) },
+                    onOpenHardeningTab = {
+                        tabs.indexOf(MainTab.Hardening).takeIf { it >= 0 }
+                            ?.let(mainPagerState::animateToPage)
+                    },
                 )
             }
         }
@@ -307,7 +324,6 @@ fun MainPage(
                                 onClick = { onTabClick(index, tab) },
                                 icon = tab.icon,
                                 label = stringResource(tab.labelRes),
-                                badge = navigationBadgeCount(tab, updatesState.updates.size),
                             )
                         }
                     }
@@ -353,7 +369,6 @@ fun MainPage(
                                         onClick = { onTabClick(index, tab) },
                                         icon = tab.icon,
                                         label = stringResource(tab.labelRes),
-                                        badge = navigationBadgeCount(tab, updatesState.updates.size),
                                     )
                                 }
                             }
@@ -378,19 +393,11 @@ fun MainPage(
                                     selected = mainPagerState.selectedPage == index,
                                     onClick = { onTabClick(index, tab) },
                                 ) {
-                                    val badgeCount = navigationBadgeCount(tab, updatesState.updates.size)
-                                    val icon: @Composable () -> Unit = {
-                                        Icon(
-                                            modifier = Modifier.size(22.dp),
-                                            imageVector = tab.icon,
-                                            contentDescription = null,
-                                        )
-                                    }
-                                    if (badgeCount != null) {
-                                        BadgeBox(badge = { Badge(count = badgeCount) }) { icon() }
-                                    } else {
-                                        icon()
-                                    }
+                                    Icon(
+                                        modifier = Modifier.size(22.dp),
+                                        imageVector = tab.icon,
+                                        contentDescription = null,
+                                    )
                                     Text(
                                         text = label,
                                         fontSize = 11.sp,
@@ -429,9 +436,12 @@ fun MainPage(
     }
 }
 
+private const val HARDENING_TAB_MIGRATED = "hardening_migrated"
+
 private fun HomePage.toTab(): MainTab = when (this) {
     HomePage.TODAY -> MainTab.Today
-    HomePage.UPDATES -> MainTab.Updates
+    // 「更新」已不是底栏页签，老用户首页设为更新时回退今日
+    HomePage.UPDATES -> MainTab.Today
     HomePage.SEARCH -> MainTab.Search
 }
 
@@ -440,8 +450,8 @@ private val MainTab.icon
         MainTab.Today -> COUIIcons.Create
         MainTab.Games -> COUIIcons.Play
         MainTab.Apps -> COUIIcons.Store
-        MainTab.Updates -> COUIIcons.Update
         MainTab.Search -> COUIIcons.Search
+        MainTab.Hardening -> HardeningShieldIcon
         MainTab.Settings -> COUIIcons.Settings
     }
 
@@ -450,19 +460,10 @@ private val MainTab.labelRes
         MainTab.Today -> Res.string.nav_today
         MainTab.Games -> Res.string.nav_games
         MainTab.Apps -> Res.string.nav_apps
-        MainTab.Updates -> Res.string.nav_updates
         MainTab.Search -> Res.string.nav_search
+        MainTab.Hardening -> Res.string.nav_hardening
         MainTab.Settings -> Res.string.nav_settings
     }
-
-@Composable
-private fun navigationBadgeCount(
-    tab: MainTab,
-    updateCount: Int,
-): Int? {
-    if (!LocalEnableNavigationBadge.current || tab != MainTab.Updates || updateCount <= 0) return null
-    return updateCount
-}
 
 @Stable
 class MainPagerState(
@@ -588,3 +589,46 @@ private fun MainScreenBackHandler(
 
 
 
+
+/**
+ * 加固页签图标（方案 C：双层盾牌，用户选定）。
+ * 24dp viewport、stroke 1.7、round cap/join；stroke 用黑色，Icon tint 统一着色。
+ */
+private val HardeningShieldIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "HardeningShield",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.7f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(12f, 3f)
+            lineTo(19f, 5.6f)
+            lineTo(19f, 10.8f)
+            curveTo(19f, 15.4f, 16f, 18.7f, 12f, 20.5f)
+            curveTo(8f, 18.7f, 5f, 15.4f, 5f, 10.8f)
+            lineTo(5f, 5.6f)
+            close()
+        }
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.7f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(12f, 6.2f)
+            lineTo(16.2f, 7.8f)
+            lineTo(16.2f, 10.8f)
+            curveTo(16.2f, 13.7f, 14.4f, 15.8f, 12f, 17f)
+            curveTo(9.6f, 15.8f, 7.8f, 13.7f, 7.8f, 10.8f)
+            lineTo(7.8f, 7.8f)
+            close()
+        }
+    }.build()
+}

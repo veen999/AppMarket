@@ -1,0 +1,4 @@
+-- 预留迁移文件：schema v1 为初始版本（hardening_record / hardening_evidence / scan_task）。
+-- 后续 schema 变更在此按版本逐个追加 .sqm（禁止 destructive migration）：
+-- 本文件对应 1 -> 2 的迁移占位，当前无语句；真正升级时把 ALTER/CREATE 写在这里，
+-- 并同步更新 Hardening.sq 的最终形态，verifySqlDelightMigration 会校验两者一致。

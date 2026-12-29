@@ -1,0 +1,246 @@
+-- AppMarket 加固识别库（SQLDelight / SQLite）。
+-- 记录缓存键 = (channel, package_name, version_code)：同渠道同包同版本只一条，
+-- 历史版本靠 version_code 分行、互不覆盖。channel 为空串表示本地已装/已保存/导入无渠道。
+-- 证据一对多单独建表，不塞 JSON 列；scan_task 为持久化扫描队列，进程重启可恢复。
+
+CREATE TABLE hardening_record (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    channel TEXT NOT NULL DEFAULT '',
+    package_name TEXT NOT NULL,
+    version_code INTEGER NOT NULL,
+    version_name TEXT NOT NULL DEFAULT '',
+    apk_size INTEGER NOT NULL DEFAULT 0,
+    apk_sha256 TEXT,
+    status TEXT NOT NULL,
+    vendor TEXT,
+    method TEXT NOT NULL,
+    app_name TEXT NOT NULL DEFAULT '',
+    icon TEXT NOT NULL DEFAULT '',
+    rule_version INTEGER NOT NULL DEFAULT 1,
+    scanned_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    conflict INTEGER NOT NULL DEFAULT 0,
+    fake_check_done INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX idx_hardening_record_key
+    ON hardening_record (channel, package_name, version_code);
+CREATE INDEX idx_hardening_record_status_vendor
+    ON hardening_record (status, vendor);
+CREATE INDEX idx_hardening_record_package_version
+    ON hardening_record (package_name, version_code);
+CREATE INDEX idx_hardening_record_scanned_at
+    ON hardening_record (scanned_at DESC);
+
+CREATE TABLE hardening_evidence (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    record_id INTEGER NOT NULL REFERENCES hardening_record (id) ON DELETE CASCADE,
+    kind TEXT NOT NULL DEFAULT 'evidence',
+    evidence TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX idx_hardening_evidence_record
+    ON hardening_evidence (record_id, sort_order);
+
+CREATE TABLE scan_task (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    channel TEXT NOT NULL DEFAULT '',
+    package_name TEXT NOT NULL,
+    version_code INTEGER NOT NULL,
+    category TEXT NOT NULL DEFAULT 'APP',
+    priority INTEGER NOT NULL DEFAULT 0,
+    state TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_retry_at INTEGER NOT NULL DEFAULT 0,
+    fail_reason TEXT,
+    kind TEXT NOT NULL DEFAULT 'APP',
+    payload TEXT NOT NULL DEFAULT '',
+    manual INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX idx_scan_task_key
+    ON scan_task (channel, package_name, version_code);
+CREATE INDEX idx_scan_task_state_priority
+    ON scan_task (state, priority DESC, created_at ASC);
+CREATE INDEX idx_scan_task_state_retry
+    ON scan_task (state, next_retry_at);
+
+-- 记录写入：唯一键冲突即更新（合并胜负已在 Kotlin 层 HardeningMerge 算好）。
+upsertRecord:
+INSERT INTO hardening_record (
+    channel, package_name, version_code, version_name, apk_size, apk_sha256,
+    status, vendor, method, app_name, icon, rule_version, scanned_at, updated_at,
+    conflict, fake_check_done
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (channel, package_name, version_code) DO UPDATE SET
+    version_name = excluded.version_name,
+    apk_size = excluded.apk_size,
+    apk_sha256 = excluded.apk_sha256,
+    status = excluded.status,
+    vendor = excluded.vendor,
+    method = excluded.method,
+    app_name = excluded.app_name,
+    icon = excluded.icon,
+    rule_version = excluded.rule_version,
+    scanned_at = excluded.scanned_at,
+    updated_at = excluded.updated_at,
+    conflict = excluded.conflict,
+    fake_check_done = excluded.fake_check_done;
+
+selectRecordIdByKey:
+SELECT id FROM hardening_record
+WHERE channel = ? AND package_name = ? AND version_code = ?;
+
+deleteEvidenceForRecord:
+DELETE FROM hardening_evidence WHERE record_id = ?;
+
+insertEvidence:
+INSERT INTO hardening_evidence (record_id, kind, evidence, sort_order)
+VALUES (?, ?, ?, ?);
+
+selectRecordByKey:
+SELECT r.*, e.evidence AS evidence_text
+FROM hardening_record r
+LEFT JOIN hardening_evidence e ON e.record_id = r.id
+WHERE r.channel = ? AND r.package_name = ? AND r.version_code = ?
+ORDER BY e.sort_order ASC, e.id ASC;
+
+-- 启动缓存窗口：最近扫描的 N 条（栏目全量走分页查询，不全量加载）。
+selectRecentRecords:
+SELECT r.*, e.evidence AS evidence_text
+FROM (
+    SELECT * FROM hardening_record ORDER BY scanned_at DESC, id DESC LIMIT ?
+) r
+LEFT JOIN hardening_evidence e ON e.record_id = r.id
+ORDER BY r.scanned_at DESC, r.id DESC, e.sort_order ASC, e.id ASC;
+
+-- 栏目分页：状态四开关 + 厂商/渠道可空过滤 + LIKE 搜索（keyword 已在 Kotlin 层转义，ESCAPE '!'）。
+queryRecordsPage:
+SELECT r.*, e.evidence AS evidence_text
+FROM (
+    SELECT * FROM hardening_record
+    WHERE ((:includeProtected = 1 AND status = 'PROTECTED')
+        OR (:includeFake = 1 AND status = 'FAKE')
+        OR (:includeNoneDetected = 1 AND status = 'NONE_DETECTED')
+        OR (:includeUnknown = 1 AND status = 'UNKNOWN'))
+      AND (CAST(:vendor AS TEXT) IS NULL OR vendor = CAST(:vendor AS TEXT))
+      AND (CAST(:channel AS TEXT) IS NULL OR channel = CAST(:channel AS TEXT))
+      AND (:keyword = '' OR app_name LIKE '%' || :keyword || '%' ESCAPE '!'
+           OR package_name LIKE '%' || :keyword || '%' ESCAPE '!'
+           OR vendor LIKE '%' || :keyword || '%' ESCAPE '!')
+    ORDER BY scanned_at DESC, id DESC
+    LIMIT :limit OFFSET :offset
+) r
+LEFT JOIN hardening_evidence e ON e.record_id = r.id
+ORDER BY r.scanned_at DESC, r.id DESC, e.sort_order ASC, e.id ASC;
+
+-- 导出分页（内部攒批，不一次全量进内存）。
+selectRecordsPage:
+SELECT r.*, e.evidence AS evidence_text
+FROM (
+    SELECT * FROM hardening_record
+    WHERE (:onlyProtected = 0 OR status = 'PROTECTED')
+    ORDER BY scanned_at DESC, id DESC
+    LIMIT :limit OFFSET :offset
+) r
+LEFT JOIN hardening_evidence e ON e.record_id = r.id
+ORDER BY r.scanned_at DESC, r.id DESC, e.sort_order ASC, e.id ASC;
+
+countRecords:
+SELECT COUNT(*) FROM hardening_record;
+
+recordStats:
+SELECT
+    COALESCE(SUM(CASE WHEN status <> 'UNKNOWN' THEN 1 ELSE 0 END), 0) AS identified,
+    COALESCE(SUM(CASE WHEN status = 'PROTECTED' THEN 1 ELSE 0 END), 0) AS protected_count,
+    COUNT(DISTINCT vendor) AS vendor_count
+FROM hardening_record;
+
+vendorCounts:
+SELECT vendor, COUNT(*) AS cnt FROM hardening_record
+WHERE vendor IS NOT NULL AND vendor <> ''
+GROUP BY vendor
+ORDER BY cnt DESC, vendor ASC;
+
+deleteAllRecords:
+DELETE FROM hardening_record;
+
+-- 扫描队列：同键重复入队只升优先级/刷新 payload，running 中不打断。
+upsertTask:
+INSERT INTO scan_task (
+    channel, package_name, version_code, category, priority, state, attempts,
+    next_retry_at, fail_reason, kind, payload, manual, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, 'pending', 0, 0, NULL, ?, ?, ?, ?, ?)
+ON CONFLICT (channel, package_name, version_code) DO UPDATE SET
+    category = excluded.category,
+    priority = MAX(scan_task.priority, excluded.priority),
+    state = CASE WHEN scan_task.state = 'running' THEN 'running' ELSE 'pending' END,
+    attempts = CASE WHEN scan_task.state = 'running' THEN scan_task.attempts ELSE 0 END,
+    next_retry_at = CASE WHEN scan_task.state = 'running' THEN scan_task.next_retry_at ELSE 0 END,
+    fail_reason = CASE WHEN scan_task.state = 'running' THEN scan_task.fail_reason ELSE NULL END,
+    kind = excluded.kind,
+    payload = excluded.payload,
+    manual = MAX(scan_task.manual, excluded.manual),
+    updated_at = excluded.updated_at;
+
+selectTaskByKey:
+SELECT * FROM scan_task
+WHERE channel = ? AND package_name = ? AND version_code = ?;
+
+-- 待调度候选（优先级降序、同级 FIFO）；渠道熔断/Wi-Fi 等资格在 Kotlin 层筛。
+selectPendingCandidates:
+SELECT * FROM scan_task
+WHERE state = 'pending' AND next_retry_at <= ?
+ORDER BY priority DESC, created_at ASC, id ASC
+LIMIT ?;
+
+selectEarliestRetryAt:
+SELECT MIN(next_retry_at) AS earliest FROM scan_task
+WHERE state = 'pending' AND next_retry_at > ?;
+
+markTaskRunning:
+UPDATE scan_task SET state = 'running', updated_at = ? WHERE id = ? AND state = 'pending';
+
+markTaskDone:
+UPDATE scan_task SET state = 'done', fail_reason = NULL, updated_at = ? WHERE id = ?;
+
+markTaskFailed:
+UPDATE scan_task SET state = 'failed', fail_reason = ?, updated_at = ? WHERE id = ?;
+
+markTaskRetry:
+UPDATE scan_task
+SET state = 'pending', attempts = ?, next_retry_at = ?, fail_reason = ?, updated_at = ?
+WHERE id = ?;
+
+deferTask:
+UPDATE scan_task SET state = 'pending', next_retry_at = ?, updated_at = ? WHERE id = ?;
+
+-- 进程重启回收：上次没跑完的 running 任务回到 pending 继续，不丢不重。
+recoverRunningTasks:
+UPDATE scan_task SET state = 'pending', next_retry_at = 0, updated_at = ?
+WHERE state = 'running';
+
+taskStateCounts:
+SELECT state, COUNT(*) AS cnt FROM scan_task GROUP BY state;
+
+countPendingTasks:
+SELECT COUNT(*) FROM scan_task WHERE state = 'pending';
+
+-- 背压：队列满时先丢低优先级自动任务，手动任务保留。
+deleteLowPriorityPending:
+DELETE FROM scan_task WHERE id IN (
+    SELECT id FROM scan_task
+    WHERE state = 'pending' AND manual = 0 AND priority <= ?
+    ORDER BY priority ASC, created_at DESC, id DESC
+    LIMIT ?
+);
+
+cleanupFinishedTasks:
+DELETE FROM scan_task
+WHERE state IN ('done', 'failed') AND updated_at < ?;
+
+deleteAllTasks:
+DELETE FROM scan_task;

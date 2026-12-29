@@ -96,6 +96,7 @@ import top.app.market.resources.manual_update_summary
 import top.app.market.resources.nav_search
 import top.app.market.resources.nav_settings
 import top.app.market.resources.nav_today
+import top.app.market.resources.available_updates
 import top.app.market.resources.nav_updates
 import top.app.market.resources.remove_search_ads
 import top.app.market.resources.remove_search_ads_summary
@@ -179,6 +180,8 @@ import top.app.market.resources.update_source_summary
 import top.app.market.resources.xiaomi_island_optimization
 import top.app.market.resources.xiaomi_island_optimization_summary
 import top.app.market.ui.component.CardSegmentContainer
+import top.app.market.ui.component.HardeningActionsDialogs
+import top.app.market.ui.component.rememberHardeningActions
 import top.app.market.ui.component.CouiVerticalScrollBar
 import top.app.market.ui.component.MainTabScaffold
 import top.app.market.ui.component.MarketEmptyState
@@ -191,6 +194,8 @@ import top.app.market.viewmodel.UpdatesUiState
 import top.app.market.viewmodel.UpdatesViewModel
 import org.jetbrains.compose.resources.stringResource
 import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.TopAppBarSearchBar
 import io.github.suqi8.coui.kmp.basic.rememberTopAppBarSearchState
@@ -222,6 +227,8 @@ fun SettingsTab(
     onNavigateInstalledApps: () -> Unit = {},
     onNavigateAbout: () -> Unit,
     onNavigateTheme: () -> Unit,
+    onNavigateUpdates: () -> Unit = {},
+    onOpenHardeningTab: () -> Unit = {},
 ) {
     val themePreferences = koinInject<ThemePreferencesRepository>()
     val enabledTabs by themePreferences.enabledTabs.collectAsStateWithLifecycle()
@@ -251,6 +258,8 @@ fun SettingsTab(
     val themeColorSpec by themePreferences.colorSpec.collectAsStateWithLifecycle()
     val amoledDark by themePreferences.amoledDark.collectAsStateWithLifecycle()
     val themeSeedColor by themePreferences.seedColor.collectAsStateWithLifecycle()
+    val hardeningActions = rememberHardeningActions()
+    var showHardeningChannelPicker by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     val searchState = rememberTopAppBarSearchState(active = searchExpanded)
@@ -319,10 +328,20 @@ fun SettingsTab(
         onNavigateInstalledApps = onNavigateInstalledApps,
         onNavigateAbout = onNavigateAbout,
         onNavigateTheme = onNavigateTheme,
+        onNavigateUpdates = onNavigateUpdates,
+    ) + hardeningSearchEntries(
+        actions = hardeningActions,
+        onOpenChannels = { showHardeningChannelPicker = true },
+        onOpenRecords = onOpenHardeningTab,
     )
 
     val cancelLabel = stringResource(Res.string.cancel)
     val searchLabel = stringResource(Res.string.settings_search)
+    HardeningActionsDialogs(hardeningActions)
+    HardeningChannelPickerDialog(
+        show = showHardeningChannelPicker,
+        onDismiss = { showHardeningChannelPicker = false },
+    )
 
     MainTabScaffold(
         title = stringResource(Res.string.nav_settings),
@@ -429,6 +448,15 @@ fun SettingsTab(
                             }
                         }
 
+                        // 加固组在「更新」组上面（来源卡之后）
+                        item(key = "section-hardening") {
+                            HardeningSettingsSection(
+                                actions = hardeningActions,
+                                onOpenChannels = { showHardeningChannelPicker = true },
+                                onOpenRecords = onOpenHardeningTab,
+                            )
+                        }
+
                         if (appManagementSupported) {
                             item(key = "section-updates") {
                                 PreferenceCategory(
@@ -440,6 +468,18 @@ fun SettingsTab(
                                 val deltaSupported = installerState.deltaUpdateSupported && selectedUpdateSource.capabilities.supportsDeltaUpdates
                                 Card(modifier = Modifier.fillMaxWidth().padding(horizontal = PageHorizontalPadding)) {
                                     CardListGroup {
+                                        item(key = "available-updates") {
+                                            ArrowPreference(
+                                                title = stringResource(Res.string.available_updates),
+                                                endActions = {
+                                                    Text(
+                                                        text = updatesState.updates.size.toString(),
+                                                        color = COUITheme.colorScheme.labelTertiary,
+                                                    )
+                                                },
+                                                onClick = onNavigateUpdates,
+                                            )
+                                        }
                                         item(key = "show-system-apps") {
                                             SwitchPreference(
                                                 title = stringResource(Res.string.show_system_apps),
@@ -663,7 +703,6 @@ fun SettingsTab(
                             val homePageOptions = remember(appManagementSupported, enabledTabs) {
                                 buildList {
                                     if ("today" in enabledTabs) add(HomePage.TODAY)
-                                    if (appManagementSupported && "updates" in enabledTabs) add(HomePage.UPDATES)
                                     if ("search" in enabledTabs) add(HomePage.SEARCH)
                                 }.ifEmpty { listOf(HomePage.TODAY) }
                             }
@@ -826,7 +865,7 @@ private data class LanguageOption(
     val code: String?,
     val titleRes: StringResource,
 )
-private sealed interface SettingsSearchEntry {
+internal sealed interface SettingsSearchEntry {
     val title: String
     val summary: String?
 
@@ -932,6 +971,7 @@ private fun settingsSearchEntries(
     onNavigateInstalledApps: () -> Unit,
     onNavigateAbout: () -> Unit,
     onNavigateTheme: () -> Unit,
+    onNavigateUpdates: () -> Unit = {},
 ): List<SettingsSearchEntry> {
     val sourceOptions = AppSource.entries
     val updateSourceOptions = AppSource.entries.filter { it.capabilities.supportsUpdates }
@@ -939,7 +979,6 @@ private fun settingsSearchEntries(
     val searchCapabilities = selectedSource.capabilities
     val homePageOptions = buildList {
         if ("today" in enabledTabs) add(HomePage.TODAY)
-        if (appManagementSupported && "updates" in enabledTabs) add(HomePage.UPDATES)
         if ("search" in enabledTabs) add(HomePage.SEARCH)
     }.ifEmpty { listOf(HomePage.TODAY) }
     val languageOptions = listOf(
@@ -1022,6 +1061,13 @@ private fun settingsSearchEntries(
             )
         }
         if (appManagementSupported) {
+            add(
+                SettingsSearchEntry.Link(
+                    title = stringResource(Res.string.available_updates),
+                    summary = null,
+                    onClick = onNavigateUpdates,
+                )
+            )
             add(
                 switchEntry(
                     title = stringResource(Res.string.show_system_apps),

@@ -24,7 +24,13 @@ import java.net.URL
 class AndroidUiPlatform(
     private val context: Context,
     private val permissions: AndroidPermissionCoordinator,
+    private val files: AndroidFileCoordinator,
 ) : UiPlatform {
+
+    override suspend fun pickTextFile(): String? = files.pickTextFile()
+
+    override suspend fun saveTextFile(fileName: String, content: String): Boolean =
+        files.saveTextFile(fileName, content)
     override val packageInstallationSupported: Boolean = true
 
     // 仅比较剪贴板描述的时间戳：读描述不会触发系统「已粘贴」提示，内容没变就不读正文

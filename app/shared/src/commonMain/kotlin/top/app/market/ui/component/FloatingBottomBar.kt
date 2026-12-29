@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -237,7 +237,9 @@ private fun FloatingBottomBarImpl(
     content: @Composable RowScope.() -> Unit,
 ) {
     val isDark = COUITheme.colorScheme.isDark
-    val pillShape = remember { CircleShape }
+    // 固定圆角：CircleShape 按 min(宽,高)*50% 算角，尺寸出现 NaN/无穷时会抛
+    // "Corner size in Px can't be negative(NaN)" 闪退（7 页签时实测）。栏高 64、指示器 56，28dp 视觉等同胶囊。
+    val pillShape = remember { RoundedCornerShape(28.dp) }
     val accentColor = COUITheme.colorScheme.primary
     val tabContentColor = COUITheme.colorScheme.labelPrimary
     val surfaceContainer = COUITheme.colorScheme.cardBackground
@@ -252,8 +254,9 @@ private fun FloatingBottomBarImpl(
     val rubberBandPx = with(density) { 4.dp.toPx() }
     val panelOffset by remember(rubberBandPx) {
         derivedStateOf {
-            if (totalWidthPx == 0f) 0f else {
-                val fraction = (offsetAnimation.value / totalWidthPx).fastCoerceIn(-1f, 1f)
+            if (!totalWidthPx.isFinite() || totalWidthPx <= 0f) 0f else {
+                val fraction = (offsetAnimation.value / totalWidthPx)
+                    .takeIf { it.isFinite() }?.fastCoerceIn(-1f, 1f) ?: 0f
                 rubberBandPx * fraction.sign * EaseOut.transform(abs(fraction))
             }
         }
@@ -262,7 +265,7 @@ private fun FloatingBottomBarImpl(
     val onSelectedUpdated by rememberUpdatedState(onSelected)
 
     fun indexAt(positionX: Float): Int {
-        if (tabWidthPx == 0f) return currentIndex
+        if (!tabWidthPx.isFinite() || tabWidthPx <= 0f) return currentIndex
         val horizontalPaddingPx = with(density) { 4.dp.toPx() }
         val logicalX = if (isLtr) positionX else totalWidthPx - positionX
         return ((logicalX - horizontalPaddingPx) / tabWidthPx)
@@ -296,7 +299,7 @@ private fun FloatingBottomBarImpl(
                 animationScope.launch { offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f)) }
             },
             onDrag = { _, dragAmount ->
-                if (tabWidthPx > 0f && dragAmount.x != 0f) {
+                if (tabWidthPx.isFinite() && tabWidthPx > 0f && dragAmount.x.isFinite() && dragAmount.x != 0f) {
                     updateValue(
                         (targetValue + dragAmount.x / tabWidthPx * if (isLtr) 1f else -1f)
                             .fastCoerceIn(0f, (tabsCount - 1).toFloat()),
@@ -338,8 +341,13 @@ private fun FloatingBottomBarImpl(
             modifier = Modifier
                 .selectableGroup()
                 .onSizeChanged { size ->
-                    totalWidthPx = size.width.toFloat()
-                    tabWidthPx = ((totalWidthPx - with(density) { 8.dp.toPx() }) / tabsCount).coerceAtLeast(0f)
+                    // 尺寸非有限/为 0 时不更新，避免 NaN 传染到指示器宽度与阴影形状
+                    val width = size.width.toFloat()
+                    if (width.isFinite() && width > 0f && tabsCount > 0) {
+                        totalWidthPx = width
+                        tabWidthPx = ((width - with(density) { 8.dp.toPx() }) / tabsCount)
+                            .takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+                    }
                 }
                 .graphicsLayer { translationX = panelOffset }
                 .dropShadow(
@@ -419,7 +427,7 @@ private fun FloatingBottomBarImpl(
             }
         }
 
-        if (tabWidthPx > 0f) {
+        if (tabWidthPx.isFinite() && tabWidthPx > 0f && totalWidthPx.isFinite()) {
             val tabWidth = with(density) { tabWidthPx.toDp() }
             if (isBlurEnabled) {
                 Box(

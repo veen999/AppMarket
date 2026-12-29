@@ -29,6 +29,7 @@ import top.app.market.domain.model.theme.ThemeColorSource
 import top.app.market.domain.model.theme.ThemeColorSpec
 import top.app.market.domain.model.theme.ThemePaletteStyle
 import top.app.market.domain.repository.DownloadRepository
+import top.app.market.domain.repository.HardeningRepository
 import top.app.market.domain.repository.InstallerPreferencesRepository
 import top.app.market.domain.repository.ProfileRepository
 import top.app.market.domain.repository.ThemePreferencesRepository
@@ -122,6 +123,9 @@ fun App(
         }
     }
     LaunchedEffect(Unit) { runCatching { profileStore.syncFromServerIfDue() } }
+    // 打开应用后自动扫描已启用渠道（默认全关时零请求；仓库内保证只生效一次）
+    val hardeningRepository = koinInject<HardeningRepository>()
+    LaunchedEffect(Unit) { hardeningRepository.startAutoScan() }
     val controller = remember(themeColorMode, themeColorSource, themeSeedColor, themePaletteStyle, themeColorSpec) {
         val darkMode = when (themeColorMode) {
             ThemeColorMode.SYSTEM -> ColorSchemeMode.System

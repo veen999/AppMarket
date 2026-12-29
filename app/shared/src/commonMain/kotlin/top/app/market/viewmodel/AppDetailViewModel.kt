@@ -10,7 +10,10 @@ import top.app.market.domain.model.market.AppSource
 import top.app.market.domain.model.market.MarketAppInfo
 import top.app.market.domain.model.market.isDownloadBlocked
 import top.app.market.domain.model.market.isReservation
+import top.app.market.domain.hardening.HardeningKey
+import top.app.market.domain.hardening.HardeningRecord
 import top.app.market.domain.repository.DownloadRepository
+import top.app.market.domain.repository.HardeningRepository
 import top.app.market.domain.repository.MarketRepository
 import top.app.market.domain.repository.MarketSourceRepository
 import top.app.market.domain.repository.PackageRepository
@@ -49,12 +52,56 @@ class AppDetailViewModel(
     private val prefs: UpdatePreferencesRepository,
     private val uiPlatform: UiPlatform,
     private val preloadManager: AppDetailPreloadManager,
+    // 可空默认：单测可不传；正式装配由 data 组注册后 Koin 注入
+    private val hardening: HardeningRepository? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AppDetailUiState())
     val uiState: StateFlow<AppDetailUiState> = _uiState.asStateFlow()
 
     val downloadStates: StateFlow<Map<String, DownloadState>> = downloads.states
+
+    /** 加固记录缓存与扫描中集合（详情加固行读这里）。 */
+    val hardeningRecords: StateFlow<Map<HardeningKey, HardeningRecord>> =
+        hardening?.records ?: MutableStateFlow(emptyMap())
+    val hardeningScanning: StateFlow<Set<HardeningKey>> =
+        hardening?.scanning ?: MutableStateFlow(emptySet())
+
+    /**
+     * 按当前详情应用的缓存键（渠道+包名+versionCode）取记录，并校验字段一致防串行：
+     * 详情已切换到别的包/版本时旧记录一律不返回。
+     */
+    fun hardeningRecordFor(app: MarketAppInfo): HardeningRecord? {
+        val current = _uiState.value.detail?.app ?: return null
+        if (current.packageName != app.packageName ||
+            current.versionCode != app.versionCode ||
+            current.source != app.source
+        ) {
+            return null
+        }
+        val record = hardening?.recordFor(app.source, app.packageName, app.versionCode)
+            ?: return null
+        return record.takeIf {
+            it.packageName == app.packageName &&
+                it.versionCode == app.versionCode &&
+                it.source == app.source
+        }
+    }
+
+    fun isHardeningScanning(app: MarketAppInfo): Boolean =
+        HardeningKey(app.source.token, app.packageName, app.versionCode) in hardeningScanning.value
+
+    /** 详情「立即识别」：强制扫当前详情应用（防串行：与当前详情不一致直接忽略）。 */
+    fun scanHardeningNow(app: MarketAppInfo) {
+        val current = _uiState.value.detail?.app ?: return
+        if (current.packageName != app.packageName ||
+            current.versionCode != app.versionCode ||
+            current.source != app.source
+        ) {
+            return
+        }
+        hardening?.scanNow(app)
+    }
 
     // Detail-page sections gated by user preference (all default off).
     val showComments: StateFlow<Boolean> = prefs.showAppComments

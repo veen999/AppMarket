@@ -41,6 +41,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import top.app.market.domain.hardening.HardeningCategory
+import top.app.market.domain.hardening.HardeningKey
 import top.app.market.domain.model.download.DownloadState
 import top.app.market.domain.model.market.MarketAppInfo
 import top.app.market.resources.Res
@@ -65,6 +67,7 @@ import top.app.market.ui.component.blur.rememberBlurBackdrop
 import top.app.market.ui.component.blur.rememberMaterialBackdropProvider
 import top.app.market.ui.component.blur.rememberPopupMaterialBlur
 import top.app.market.ui.model.AppActionKind
+import top.app.market.domain.repository.HardeningRepository
 import top.app.market.ui.navigation.AppDetailPreloadManager
 import top.app.market.ui.util.installActionText
 import top.app.market.ui.util.rememberIsWideScreen
@@ -101,6 +104,7 @@ fun SearchTab(
     focusRequestId: Int = 0,
 ) {
     val preloadManager = koinInject<AppDetailPreloadManager>()
+    val hardeningRepository = koinInject<HardeningRepository>()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val downloadStates = viewModel.downloadStates.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
@@ -116,6 +120,7 @@ fun SearchTab(
                 if (visibleApps.isNotEmpty()) {
                     delay(250L)
                     preloadManager.prefetchVisible(visibleApps)
+                    hardeningRepository.ensureScanned(visibleApps, HardeningCategory.APP)
                 }
             }
     }
@@ -314,6 +319,8 @@ private fun SearchResultsList(
     val openText = stringResource(Res.string.open)
     val reserveText = stringResource(Res.string.reserve)
     val noResults = stringResource(Res.string.no_results)
+    val hardeningRepository = koinInject<HardeningRepository>()
+    val hardeningRecords by hardeningRepository.records.collectAsStateWithLifecycle()
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
@@ -390,6 +397,9 @@ private fun SearchResultsList(
                 onCancel = viewModel::cancelDownload,
                 showSearchTags = true,
                 showSourceTag = state.sources.size > 1,
+                hardeningRecord = hardeningRecords[
+                    HardeningKey(app.source.token, app.packageName, app.versionCode)
+                ],
             )
         }
 

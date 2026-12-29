@@ -22,6 +22,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import top.app.market.domain.hardening.HardeningCategory
+import top.app.market.domain.hardening.HardeningKey
 import top.app.market.domain.model.market.AppCategory
 import top.app.market.domain.model.market.AppSource
 import top.app.market.domain.model.market.AppSubCategory
@@ -65,6 +67,7 @@ import top.app.market.ui.component.MarketEmptyState
 import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.PageVerticalPadding
 import top.app.market.ui.model.AppActionKind
+import top.app.market.domain.repository.HardeningRepository
 import top.app.market.ui.navigation.AppDetailPreloadManager
 import top.app.market.ui.util.installActionText
 import top.app.market.viewmodel.CategoryViewModel
@@ -91,6 +94,8 @@ fun CategoryTab(
     isCurrentPage: Boolean = true,
 ) {
     val preloadManager = koinInject<AppDetailPreloadManager>()
+    val hardeningRepository = koinInject<HardeningRepository>()
+    val hardeningRecords by hardeningRepository.records.collectAsStateWithLifecycle()
     val sections by viewModel.sectionStates.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val options by viewModel.options.collectAsStateWithLifecycle()
@@ -123,6 +128,11 @@ fun CategoryTab(
                 if (visibleApps.isNotEmpty()) {
                     delay(250L)
                     preloadManager.prefetchVisible(visibleApps)
+                    hardeningRepository.ensureScanned(
+                        visibleApps,
+                        if (category == AppCategory.GAMES) HardeningCategory.GAME
+                        else HardeningCategory.APP,
+                    )
                 }
             }
     }
@@ -269,6 +279,9 @@ fun CategoryTab(
                                     onResumeDownload = { viewModel.download(app, item.actionKind == AppActionKind.UPDATE) },
                                     onInstallDownloaded = viewModel::installDownloaded,
                                     onCancel = viewModel::cancelDownload,
+                                    hardeningRecord = hardeningRecords[
+                                        HardeningKey(app.source.token, app.packageName, app.versionCode)
+                                    ],
                                 )
                             }
                             if (state.loadingMore) {

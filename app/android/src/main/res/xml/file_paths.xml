@@ -5,4 +5,7 @@
     <cache-path
         name="installer"
         path="installer/" />
+    <cache-path
+        name="hardening"
+        path="hardening/" />
 </paths>

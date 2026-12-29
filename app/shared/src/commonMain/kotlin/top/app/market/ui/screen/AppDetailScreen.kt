@@ -113,7 +113,11 @@ import top.app.market.resources.app_detail
 import top.app.market.resources.app_info
 import top.app.market.resources.app_size
 import top.app.market.resources.app_update_time
+import top.app.market.domain.hardening.HardeningRecord
 import top.app.market.resources.app_version
+import top.app.market.resources.hardening_label
+import top.app.market.resources.hardening_scan_now
+import top.app.market.resources.hardening_scanning
 import top.app.market.resources.cancel_download
 import top.app.market.resources.change_log
 import top.app.market.resources.comments_and_scores
@@ -156,6 +160,8 @@ import top.app.market.ui.component.AppButton
 import top.app.market.ui.component.AppIcon
 import top.app.market.ui.component.AppVideoViewer
 import top.app.market.ui.component.CollapsibleMarketScaffold
+import top.app.market.ui.component.HardeningEvidenceDialog
+import top.app.market.ui.component.hardeningStatusText
 import top.app.market.ui.component.CouiVerticalScrollBar
 import top.app.market.ui.component.LoadingBox
 import top.app.market.ui.component.MarketEmptyState
@@ -546,8 +552,18 @@ private fun AppDetailContent(
     val sheetPromotion = current.promotions.getOrNull(promotionSheetIndex)
 
     val listState = rememberLazyListState()
+    // 订阅记录/扫描集合驱动加固行刷新；取记录走 VM 防串行校验
+    val hardeningRecords by viewModel.hardeningRecords.collectAsStateWithLifecycle()
+    val hardeningScanning by viewModel.hardeningScanning.collectAsStateWithLifecycle()
+    var hardeningEvidence by remember(current.app.packageName, current.app.versionCode) {
+        mutableStateOf<HardeningRecord?>(null)
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        HardeningEvidenceDialog(
+            record = hardeningEvidence,
+            onDismiss = { hardeningEvidence = null },
+        )
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -618,6 +634,16 @@ private fun AppDetailContent(
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             InfoLine(packageNameLabel, current.app.packageName)
                             InfoLine(versionLabel, current.app.versionName)
+                            HardeningInfoLine(
+                                record = hardeningRecords.let {
+                                    viewModel.hardeningRecordFor(current.app)
+                                },
+                                scanning = hardeningScanning.let {
+                                    viewModel.isHardeningScanning(current.app)
+                                },
+                                onScanNow = { viewModel.scanHardeningNow(current.app) },
+                                onShowEvidence = { record -> hardeningEvidence = record },
+                            )
                             if (current.updateTime > 0L) {
                                 val date = localDateOf(current.updateTime)
                                 InfoLine(
@@ -1534,7 +1560,8 @@ private fun DetailMoreMenu(
             onClick = { showMenu = true },
             holdDownState = showMenu,
             backgroundColor = COUITheme.colorScheme.secondaryVariant,
-            cornerRadius = ButtonDefaults.CornerRadius,
+            // 不要传 ButtonDefaults.CornerRadius：它是 Dp.Unspecified(NaN)，
+            // IconButton 不处理 Unspecified 会把 NaN 圆角喂给阴影形状直接闪退
             minHeight = 32.dp,
             minWidth = 32.dp,
         ) {
@@ -1947,6 +1974,74 @@ private fun CommentHeader(comment: AppComment) {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * 信息区加固行（版本行后）：厂商/未检测到/未识别/识别中，点状态看证据，
+ * 右侧「立即识别」强制重扫。样式与 [InfoLine] 一致。
+ */
+@Composable
+private fun HardeningInfoLine(
+    record: HardeningRecord?,
+    scanning: Boolean,
+    onScanNow: () -> Unit,
+    onShowEvidence: (HardeningRecord) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(Res.string.hardening_label),
+            color = COUITheme.colorScheme.labelSecondaryVariant,
+            style = COUITheme.textStyles.headlineXS.copy(lineHeight = 22.sp),
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (record != null) {
+                        Modifier.clickable(
+                            onClick = { onShowEvidence(record) },
+                            indication = null,
+                            interactionSource = null,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
+            contentAlignment = Alignment.TopEnd,
+        ) {
+            Text(
+                text = if (scanning) {
+                    stringResource(Res.string.hardening_scanning)
+                } else {
+                    hardeningStatusText(record)
+                },
+                color = COUITheme.colorScheme.labelPrimary,
+                style = COUITheme.textStyles.bodyM.copy(lineHeight = 18.sp),
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (!scanning) {
+            Text(
+                text = stringResource(Res.string.hardening_scan_now),
+                color = COUITheme.colorScheme.primary,
+                style = COUITheme.textStyles.bodyM.copy(lineHeight = 18.sp),
+                maxLines = 1,
+                modifier = Modifier.clickable(
+                    onClick = onScanNow,
+                    indication = null,
+                    interactionSource = null,
+                ),
+            )
         }
     }
 }

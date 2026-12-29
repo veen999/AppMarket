@@ -1,7 +1,17 @@
 ﻿package top.app.market.di
 
 import android.content.Context
+import app.cash.sqldelight.db.SqlDriver
 import top.app.market.data.download.PlatformDownloadDataSource
+import top.app.market.data.hardening.AndroidHardeningNetworkState
+import top.app.market.data.hardening.AndroidSavedPackageHardeningScanner
+import top.app.market.data.hardening.HardeningLocalScanner
+import top.app.market.data.hardening.HardeningNetworkState
+import top.app.market.data.hardening.HardeningRemoteScanner
+import top.app.market.data.hardening.LocalFileHardeningScanner
+import top.app.market.data.hardening.RemoteRangeHardeningScanner
+import top.app.market.data.hardening.SavedPackageHardeningScanner
+import top.app.market.data.hardening.createAndroidHardeningDriver
 import top.app.market.data.install.AndroidInstallRepositoryImpl
 import top.app.market.data.install.DeltaFallbackBus
 import top.app.market.data.install.PackageStagingDownloader
@@ -87,6 +97,11 @@ internal actual val platformDataModule: Module = module {
     singleOf(::AndroidInstallRepositoryImpl) { bind<InstallRepository>() }
     singleOf(::RemotePackageDownloader)
     singleOf(::SavedPackageRepositoryImpl) { bind<SavedPackageRepository>() }
+    single<SqlDriver> { createAndroidHardeningDriver(get()) }
+    singleOf(::AndroidHardeningNetworkState) { bind<HardeningNetworkState>() }
+    singleOf(::AndroidSavedPackageHardeningScanner) { bind<SavedPackageHardeningScanner>() }
+    single<HardeningRemoteScanner> { RemoteRangeHardeningScanner(get()) }
+    single<HardeningLocalScanner> { LocalFileHardeningScanner() }
     singleOf(::AndroidDownloadDataSource) {
         bind<PlatformDownloadDataSource>()
         bind<InstallTaskProcessor>()

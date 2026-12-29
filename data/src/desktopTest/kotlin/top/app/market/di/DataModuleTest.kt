@@ -2,6 +2,7 @@
 
 import top.app.market.domain.repository.AccountRepository
 import top.app.market.domain.repository.DownloadRepository
+import top.app.market.domain.repository.HardeningRepository
 import top.app.market.domain.repository.InstalledApkHashRepository
 import top.app.market.domain.repository.InstalledPackagesRepository
 import top.app.market.domain.repository.InstallerDiscoveryRepository
@@ -48,6 +49,7 @@ class DataModuleTest {
                 assertNotNull(get<VivoRepository>())
                 assertNotNull(get<WandoujiaRepository>())
                 assertNotNull(get<OppoRepository>())
+                assertNotNull(get<HardeningRepository>())
             }
         } finally {
             application.close()

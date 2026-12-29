@@ -1,6 +1,16 @@
 ﻿package top.app.market.di
 
+import app.cash.sqldelight.db.SqlDriver
 import top.app.market.data.download.PlatformDownloadDataSource
+import top.app.market.data.hardening.DesktopHardeningNetworkState
+import top.app.market.data.hardening.DesktopSavedPackageHardeningScanner
+import top.app.market.data.hardening.HardeningLocalScanner
+import top.app.market.data.hardening.HardeningNetworkState
+import top.app.market.data.hardening.HardeningRemoteScanner
+import top.app.market.data.hardening.LocalFileHardeningScanner
+import top.app.market.data.hardening.RemoteRangeHardeningScanner
+import top.app.market.data.hardening.SavedPackageHardeningScanner
+import top.app.market.data.hardening.createDesktopHardeningDriver
 import top.app.market.data.local.PreferencesDataSource
 import top.app.market.data.local.PreferencesDataSourceImpl
 import top.app.market.data.platform.DesktopThemePlatformPreferences
@@ -49,4 +59,9 @@ internal actual val platformDataModule: Module = module {
     singleOf(::DesktopInstallerDiscoveryRepositoryImpl) { bind<InstallerDiscoveryRepository>() }
     single { DesktopPackageDownloader(get()) }
     singleOf(::DesktopDownloadDataSource) { bind<PlatformDownloadDataSource>() }
+    single<SqlDriver> { createDesktopHardeningDriver() }
+    singleOf(::DesktopHardeningNetworkState) { bind<HardeningNetworkState>() }
+    singleOf(::DesktopSavedPackageHardeningScanner) { bind<SavedPackageHardeningScanner>() }
+    single<HardeningRemoteScanner> { RemoteRangeHardeningScanner(get()) }
+    single<HardeningLocalScanner> { LocalFileHardeningScanner() }
 }

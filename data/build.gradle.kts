@@ -1,6 +1,17 @@
 plugins {
     alias(libs.plugins.androidKotlinMultiplatformLibrary)
     alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.sqldelight)
+}
+
+// 加固识别库：SQLDelight SQLite（记录/证据/扫描队列三表），JSON 仅作导入导出。
+sqldelight {
+    databases {
+        create("HardeningDatabase") {
+            packageName.set("top.app.market.data.hardening.db")
+            dialect(libs.sqldelight.dialect)
+        }
+    }
 }
 
 kotlin {
@@ -36,6 +47,7 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.cio)
+            implementation(libs.sqldelight.runtime)
         }
         androidMain {
             dependsOn(jvmMain)
@@ -45,10 +57,14 @@ kotlin {
                 implementation(libs.rikka.shizuku.api)
                 implementation(libs.rikka.shizuku.provider)
                 implementation(libs.ktor.client.okhttp)
+                implementation(libs.sqldelight.android.driver)
             }
         }
         named("desktopMain") {
             dependsOn(jvmMain)
+            dependencies {
+                implementation(libs.sqldelight.sqlite.driver)
+            }
         }
         named("desktopTest").dependencies {
             implementation(kotlin("test"))

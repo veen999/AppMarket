@@ -507,6 +507,7 @@ fun MarketScaffold(
 @Composable
 fun MainTabScaffold(
     title: String,
+    onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     searchState: TopAppBarSearchState? = null,
     settingsHomeStyle: Boolean = false,
@@ -532,6 +533,21 @@ fun MainTabScaffold(
                     color = barColor,
                     backdrop = backdrop.takeIf { blurActive },
                     scrollBehavior = scrollBehavior,
+                    navigationIcon = {
+                        if (onBack != null) {
+                            val layoutDirection = LocalLayoutDirection.current
+                            IconButton(onClick = onBack) {
+                                Icon(
+                                    imageVector = COUIIcons.Back,
+                                    contentDescription = stringResource(Res.string.back),
+                                    tint = COUITheme.colorScheme.labelPrimary,
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
+                                    },
+                                )
+                            }
+                        }
+                    },
                     actions = actions,
                     searchState = searchState,
                     settingsHomeStyle = settingsHomeStyle,

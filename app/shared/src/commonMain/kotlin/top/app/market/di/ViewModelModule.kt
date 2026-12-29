@@ -7,6 +7,7 @@ import top.app.market.viewmodel.CategoryViewModel
 import top.app.market.viewmodel.DeviceProfileViewModel
 import top.app.market.viewmodel.DownloadingAppsViewModel
 import top.app.market.viewmodel.InstalledAppsViewModel
+import top.app.market.viewmodel.HardeningViewModel
 import top.app.market.viewmodel.HistoricalVersionsViewModel
 import top.app.market.viewmodel.IgnoredAppsViewModel
 import top.app.market.viewmodel.InstallerSettingsViewModel
@@ -38,4 +39,5 @@ val viewModelModule = module {
     viewModelOf(::TodayViewModel)
     viewModelOf(::CategoryViewModel)
     viewModelOf(::AppUpdateViewModel)
+    viewModelOf(::HardeningViewModel)
 }

@@ -47,6 +47,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import top.app.market.domain.hardening.HardeningCategory
+import top.app.market.domain.hardening.HardeningKey
+import top.app.market.domain.hardening.HardeningRecord
 import top.app.market.domain.model.download.DownloadState
 import top.app.market.domain.model.market.MarketAppInfo
 import top.app.market.platform.UiPlatform
@@ -72,7 +75,9 @@ import top.app.market.resources.version_transition_label
 import top.app.market.ui.component.AppActionButton
 import top.app.market.ui.component.AppButton
 import top.app.market.ui.component.AppIcon
+import top.app.market.domain.repository.HardeningRepository
 import top.app.market.ui.component.CardSegmentContainer
+import top.app.market.ui.component.HardeningTag
 import top.app.market.ui.component.CouiVerticalScrollBar
 import top.app.market.ui.component.LoadingBox
 import top.app.market.ui.component.MainTabScaffold
@@ -108,9 +113,11 @@ fun UpdatesTab(
     bottomPadding: Dp,
     onOpenDetail: (MarketAppInfo) -> Unit,
     isCurrentPage: Boolean = true,
+    onBack: (() -> Unit)? = null,
 ) {
     val uiPlatform = koinInject<UiPlatform>()
     val preloadManager = koinInject<AppDetailPreloadManager>()
+    val hardeningRepository = koinInject<HardeningRepository>()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val downloadStates = viewModel.downloadStates.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
@@ -126,12 +133,14 @@ fun UpdatesTab(
                 if (visibleApps.isNotEmpty()) {
                     delay(250L)
                     preloadManager.prefetchVisible(visibleApps)
+                    hardeningRepository.ensureScanned(visibleApps, HardeningCategory.APP)
                 }
             }
     }
 
     MainTabScaffold(
         title = stringResource(Res.string.nav_updates),
+        onBack = onBack,
     ) { topPadding, backdropModifier, scrollBehavior ->
         val listPadding = PaddingValues(
             start = PageHorizontalPadding,
@@ -210,6 +219,8 @@ private fun UpdatesCardList(
     modifier: Modifier,
 ) {
     val updateActionText = stringResource(Res.string.update)
+    val hardeningRepository = koinInject<HardeningRepository>()
+    val hardeningRecords by hardeningRepository.records.collectAsStateWithLifecycle()
     val totalUpdateSize = remember(updates) {
         updates.sumOf { app -> app.deltaSize.takeIf { it > 0 } ?: app.apkSize }
     }
@@ -280,6 +291,9 @@ private fun UpdatesCardList(
                         onIgnoreOnce = { viewModel.ignoreOnce(app) },
                         onIgnorePermanent = { viewModel.ignorePermanently(app) },
                         actionText = updateActionText,
+                        hardeningRecord = hardeningRecords[
+                            HardeningKey(app.source.token, app.packageName, app.versionCode)
+                        ],
                     )
                 }
             }
@@ -345,6 +359,7 @@ private fun UpdateItemRow(
     onCancel: (String) -> Unit,
     onIgnoreOnce: () -> Unit,
     onIgnorePermanent: () -> Unit,
+    hardeningRecord: HardeningRecord? = null,
 ) {
     var expanded by remember(app.packageName, app.versionCode) { mutableStateOf(false) }
     val changeLog = app.changeLog.ifBlank { stringResource(Res.string.no_change_log) }
@@ -408,12 +423,20 @@ private fun UpdateItemRow(
                             color = COUITheme.colorScheme.labelSecondaryVariant,
                         )
                     }
-                    Text(
-                        text = updateSizeText(app),
-                        maxLines = 1,
-                        style = COUITheme.textStyles.bodyM.copy(lineHeight = 18.sp),
-                        color = COUITheme.colorScheme.labelSecondaryVariant,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        HardeningTag(
+                            record = hardeningRecord,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        Text(
+                            text = updateSizeText(app),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = COUITheme.textStyles.bodyM.copy(lineHeight = 18.sp),
+                            color = COUITheme.colorScheme.labelSecondaryVariant,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
                 }
             }
             AppActionButton(

@@ -37,9 +37,11 @@ import top.app.market.platform.isPredictiveBackSupported
 import top.app.market.resources.Res
 import top.app.market.resources.nav_apps
 import top.app.market.resources.nav_games
+import top.app.market.resources.nav_hardening
 import top.app.market.resources.nav_search
 import top.app.market.resources.nav_today
 import top.app.market.resources.nav_updates
+import top.app.market.resources.theme_tab_hardening_summary
 import top.app.market.resources.theme
 import top.app.market.resources.theme_color_source_custom_summary
 import top.app.market.resources.theme_color_source_default_summary
@@ -187,10 +189,9 @@ private fun ThemeSettingsContent(
             add(NavigationTabOption("today", Res.string.nav_today, Res.string.theme_tab_today_summary))
             add(NavigationTabOption("games", Res.string.nav_games, Res.string.theme_tab_games_summary))
             add(NavigationTabOption("apps", Res.string.nav_apps, Res.string.theme_tab_apps_summary))
-            if (appManagementSupported) {
-                add(NavigationTabOption("updates", Res.string.nav_updates, Res.string.theme_tab_updates_summary))
-            }
+            // 「更新」已移入设置子页面，不再是底栏页签
             add(NavigationTabOption("search", Res.string.nav_search, Res.string.theme_tab_search_summary))
+            add(NavigationTabOption("hardening", Res.string.nav_hardening, Res.string.theme_tab_hardening_summary))
         }
     }
 

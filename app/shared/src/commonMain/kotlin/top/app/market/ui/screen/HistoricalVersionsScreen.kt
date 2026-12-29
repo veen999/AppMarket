@@ -25,9 +25,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import top.app.market.domain.hardening.HardeningKey
+import top.app.market.domain.hardening.HardeningRecord
 import top.app.market.domain.model.download.DownloadPhase
 import top.app.market.domain.model.download.DownloadState
 import top.app.market.domain.model.download.DownloadTaskKey
+import top.app.market.domain.model.market.AppSource
 import top.app.market.domain.model.market.HistoricalVersion
 import top.app.market.resources.Res
 import top.app.market.resources.date_full
@@ -35,12 +38,15 @@ import top.app.market.resources.download
 import top.app.market.resources.download_finished
 import top.app.market.resources.download_paused
 import top.app.market.resources.downloading_short
+import top.app.market.resources.hardening_vendor_changed
 import top.app.market.resources.historical_versions_title
 import top.app.market.resources.installing_short
 import top.app.market.resources.no_historical_versions
 import top.app.market.resources.retry
 import top.app.market.resources.waiting_install_confirmation
 import top.app.market.ui.component.AppCompactButton
+import top.app.market.ui.component.AppTag
+import top.app.market.ui.component.HardeningTag
 import top.app.market.ui.component.CardSegmentContainer
 import top.app.market.ui.component.CouiVerticalScrollBar
 import top.app.market.ui.component.LoadingBox
@@ -50,6 +56,8 @@ import top.app.market.ui.component.PageVerticalPadding
 import top.app.market.ui.util.formatSize
 import top.app.market.ui.util.localDateOf
 import top.app.market.viewmodel.HistoricalVersionsViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.datetime.number
 import org.jetbrains.compose.resources.stringResource
@@ -70,6 +78,7 @@ fun HistoricalVersionsScreen(
     LaunchedEffect(appId, packageName) { viewModel.load(appId, packageName) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val downloadStates by viewModel.downloadStates.collectAsStateWithLifecycle()
+    val hardeningRecords by viewModel.hardeningRecords.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
     LaunchedEffect(listState, appId, packageName) {
@@ -81,6 +90,22 @@ fun HistoricalVersionsScreen(
             .distinctUntilChanged()
             .collect { atBottom ->
                 if (atBottom) viewModel.loadMore(appId, packageName)
+            }
+    }
+
+    // 可见行触发逐版本识别（豌豆荚键，已有记录由仓库跳过）
+    LaunchedEffect(listState, state.items) {
+        if (state.items.isEmpty()) return@LaunchedEffect
+        val byId = state.items.associateBy { it.versionId }
+        snapshotFlow {
+            listState.layoutInfo.visibleItemsInfo.mapNotNull { byId[it.key] }
+        }
+            .distinctUntilChanged()
+            .collectLatest { visible ->
+                if (visible.isNotEmpty()) {
+                    delay(250L)
+                    viewModel.ensureHistoricalScanned(visible)
+                }
             }
     }
 
@@ -144,11 +169,33 @@ fun HistoricalVersionsScreen(
                         isLast = index == state.items.lastIndex,
                         dividerStartPadding = 16.dp,
                     ) {
+                        val record = hardeningRecords[
+                            HardeningKey(
+                                AppSource.WANDOUJIA.token,
+                                version.packageName,
+                                version.versionCode,
+                            )
+                        ]
+                        // 与相邻（更旧）版本厂商/状态不同才标；末行与任一侧未识别不误标
+                        val nextRecord = state.items.getOrNull(index + 1)?.let { next ->
+                            hardeningRecords[
+                                HardeningKey(
+                                    AppSource.WANDOUJIA.token,
+                                    next.packageName,
+                                    next.versionCode,
+                                )
+                            ]
+                        }
+                        val vendorChanged = record != null && nextRecord != null &&
+                            (record.vendor != nextRecord.vendor ||
+                                record.status != nextRecord.status)
                         HistoricalVersionRow(
                             version = version,
                             downloadState = downloadState,
                             onDownload = { viewModel.download(version) },
                             onPause = { viewModel.pause(version) },
+                            hardeningRecord = record,
+                            vendorChanged = vendorChanged,
                         )
                     }
                 }
@@ -174,6 +221,8 @@ private fun HistoricalVersionRow(
     downloadState: DownloadState?,
     onDownload: () -> Unit,
     onPause: () -> Unit,
+    hardeningRecord: HardeningRecord? = null,
+    vendorChanged: Boolean = false,
 ) {
     val timestamp = version.updatedAt.takeIf { it > 0L } ?: version.createdAt
     val dateText = if (timestamp > 0L) {
@@ -197,13 +246,28 @@ private fun HistoricalVersionRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = summary,
-                color = COUITheme.colorScheme.labelSecondaryVariant,
-                style = COUITheme.textStyles.bodyM,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HardeningTag(
+                    record = hardeningRecord,
+                    modifier = Modifier.padding(end = 6.dp),
+                )
+                if (vendorChanged) {
+                    AppTag(
+                        text = stringResource(Res.string.hardening_vendor_changed),
+                        modifier = Modifier.padding(end = 6.dp),
+                        containerColor = COUITheme.colorScheme.error.copy(alpha = 0.14f),
+                        contentColor = COUITheme.colorScheme.error,
+                    )
+                }
+                Text(
+                    text = summary,
+                    color = COUITheme.colorScheme.labelSecondaryVariant,
+                    style = COUITheme.textStyles.bodyM,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
         }
         AppCompactButton(
             text = when {

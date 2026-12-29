@@ -6,7 +6,10 @@ import androidx.lifecycle.viewModelScope
 import top.app.market.domain.model.download.DownloadState
 import top.app.market.domain.model.download.DownloadTaskKey
 import top.app.market.domain.model.market.HistoricalVersion
+import top.app.market.domain.hardening.HardeningKey
+import top.app.market.domain.hardening.HardeningRecord
 import top.app.market.domain.repository.DownloadRepository
+import top.app.market.domain.repository.HardeningRepository
 import top.app.market.domain.repository.WandoujiaRepository
 import top.app.market.platform.UiPlatform
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,10 +33,21 @@ class HistoricalVersionsViewModel(
     private val wandoujia: WandoujiaRepository,
     private val downloads: DownloadRepository,
     private val uiPlatform: UiPlatform,
+    // 可空默认：单测可不传；正式装配由 data 组注册后 Koin 注入
+    private val hardening: HardeningRepository? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(HistoricalVersionsUiState())
     val uiState: StateFlow<HistoricalVersionsUiState> = _uiState.asStateFlow()
     val downloadStates: StateFlow<Map<DownloadTaskKey, DownloadState>> = downloads.taskStates
+
+    /** 加固记录缓存（历史版本行按豌豆荚键查这里）。 */
+    val hardeningRecords: StateFlow<Map<HardeningKey, HardeningRecord>> =
+        hardening?.records ?: MutableStateFlow(emptyMap())
+
+    /** 可见历史版本行触发识别（逐 versionCode 独立，已有记录由仓库跳过）。 */
+    fun ensureHistoricalScanned(versions: List<HistoricalVersion>) {
+        hardening?.ensureHistoricalScanned(versions)
+    }
 
     private var loadedKey: Pair<Long, String>? = null
     private var resolvedAppId: Long = 0L

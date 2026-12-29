@@ -21,6 +21,7 @@ import top.app.market.domain.model.market.MarketLinkParser
 import top.app.market.domain.repository.ThemePreferencesRepository
 import top.app.market.domain.model.theme.ThemeColorMode
 import top.app.market.domain.repository.UpdatePreferencesRepository
+import top.app.market.platform.AndroidFileCoordinator
 import top.app.market.platform.AndroidPermissionCoordinator
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.koin.core.component.KoinComponent
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity(), KoinComponent {
     private val externalSearchKeyword = MutableStateFlow<String?>(null)
     private val externalDownloadsRequest = MutableStateFlow(false)
     private val permissions: AndroidPermissionCoordinator by inject()
+    private val fileCoordinator: AndroidFileCoordinator by inject()
     private val updatePreferences: UpdatePreferencesRepository by inject()
     private val themePreferences: ThemePreferencesRepository by inject()
     private var contentReady = false
@@ -44,6 +46,10 @@ class MainActivity : ComponentActivity(), KoinComponent {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             permissions.dispatchNotificationsResult()
         }
+    private val openDocumentLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            fileCoordinator.dispatchOpenDocumentResult(uri)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -52,6 +58,7 @@ class MainActivity : ComponentActivity(), KoinComponent {
         consumeExternalIntent(intent)
         permissions.registerInstalledApps(installedAppsPermissionLauncher)
         permissions.registerNotifications(postNotificationsPermissionLauncher)
+        fileCoordinator.registerOpenDocument(openDocumentLauncher)
         setContent {
             val colorMode by themePreferences.colorMode.collectAsState()
             val darkMode = when (colorMode) {
@@ -148,6 +155,7 @@ class MainActivity : ComponentActivity(), KoinComponent {
     override fun onDestroy() {
         permissions.unregisterInstalledApps(installedAppsPermissionLauncher)
         permissions.unregisterNotifications(postNotificationsPermissionLauncher)
+        fileCoordinator.unregisterOpenDocument(openDocumentLauncher)
         super.onDestroy()
     }
 

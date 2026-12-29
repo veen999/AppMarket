@@ -1,6 +1,9 @@
 package top.app.market.di
 
 import top.app.market.data.download.RecordingDownloadRepositoryImpl
+import top.app.market.data.hardening.HardeningDatabaseStore
+import top.app.market.data.hardening.HardeningRepositoryImpl
+import top.app.market.domain.repository.HardeningRepository
 import top.app.market.data.platform.debugLog
 import top.app.market.data.remote.honor.HonorApi
 import top.app.market.data.remote.honor.HonorProtocol
@@ -82,6 +85,7 @@ import kotlinx.serialization.json.Json
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.singleOf
+import org.koin.dsl.bind
 import org.koin.dsl.module
 
 private val commonDataModule = module {
@@ -145,6 +149,23 @@ private val commonDataModule = module {
     singleOf(::AppUpdateRepositoryImpl) { bind<AppUpdateRepository>() }
 
     singleOf(::RecordingDownloadRepositoryImpl) { bind<DownloadRepository>() }
+
+    // 加固识别：SQLDelight 记录库 + 持久化扫描队列（driver/探针/平台能力由 platform module 提供）
+    single { HardeningDatabaseStore(get()) }
+    single {
+        HardeningRepositoryImpl(
+            preferences = get(),
+            store = get(),
+            marketSource = get(),
+            wandoujia = get(),
+            installedPackages = get(),
+            remoteScanner = get(),
+            localScanner = get(),
+            savedScanner = get(),
+            networkState = get(),
+            scope = get(),
+        )
+    } bind HardeningRepository::class
 }
 
 internal expect val platformDataModule: Module

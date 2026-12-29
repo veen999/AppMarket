@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import top.app.market.domain.model.market.AppSource
 import top.app.market.domain.model.market.MarketLink
 import top.app.market.domain.model.update.IgnoredUpdate
@@ -25,6 +26,7 @@ import top.app.market.ui.screen.ManualUpdateScreen
 import top.app.market.ui.screen.SavedPackagesScreen
 import top.app.market.ui.screen.ThemeSettingsScreen
 import top.app.market.ui.screen.TodayArticleScreen
+import top.app.market.ui.screen.UpdatesTab
 import top.app.market.ui.screen.UpdateHistoryScreen
 import top.app.market.viewmodel.AppDetailViewModel
 import top.app.market.viewmodel.AppUpdateViewModel
@@ -39,6 +41,7 @@ import top.app.market.viewmodel.SavedPackagesViewModel
 import top.app.market.viewmodel.SearchViewModel
 import top.app.market.viewmodel.ThemeSettingsViewModel
 import top.app.market.viewmodel.CategoryViewModel
+import top.app.market.viewmodel.HardeningViewModel
 import top.app.market.viewmodel.TodayViewModel
 import top.app.market.viewmodel.UpdateHistoryViewModel
 import top.app.market.viewmodel.UpdatesViewModel
@@ -71,6 +74,7 @@ fun AppNavigation(
     val installerSettingsViewModel = koinViewModel<InstallerSettingsViewModel>()
     val todayViewModel = koinViewModel<TodayViewModel>()
     val categoryViewModel = koinViewModel<CategoryViewModel>()
+    val hardeningViewModel = koinViewModel<HardeningViewModel>()
     val swipeBackDirection = if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
         NavSwipeDirection.RightToLeft
     } else {
@@ -118,6 +122,7 @@ fun AppNavigation(
                     installerSettingsViewModel = installerSettingsViewModel,
                     todayViewModel = todayViewModel,
                     categoryViewModel = categoryViewModel,
+                    hardeningViewModel = hardeningViewModel,
                     pendingSearchKeyword = pendingSearchKeyword,
                     onPendingSearchConsumed = { pendingSearchKeyword = null },
                 )
@@ -192,6 +197,24 @@ fun AppNavigation(
                     onOpenDetail = {
                         val activeSource = updatesViewModel.updateSource.value
                         navigator.push(ignoredDetailRoute(it, activeSource))
+                    },
+                    onBack = { navigator.pop() },
+                )
+            }
+            entry<Route.Updates>(swipeDismiss = swipeBackDirection) {
+                UpdatesTab(
+                    viewModel = updatesViewModel,
+                    bottomPadding = 0.dp,
+                    onOpenDetail = {
+                        preloadManager.rememberPreview(it)
+                        navigator.push(
+                            Route.AppDetail(
+                                it.appId,
+                                it.packageName,
+                                it.displayName,
+                                source = it.source,
+                            )
+                        )
                     },
                     onBack = { navigator.pop() },
                 )

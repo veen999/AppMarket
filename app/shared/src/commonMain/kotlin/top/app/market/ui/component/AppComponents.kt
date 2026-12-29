@@ -50,6 +50,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import top.app.market.domain.hardening.HardeningRecord
 import top.app.market.domain.model.download.DownloadState
 import top.app.market.domain.model.market.MarketAppInfo
 import top.app.market.domain.model.market.isDownloadBlocked
@@ -81,8 +82,6 @@ import io.github.suqi8.coui.kmp.basic.HorizontalDivider
 import io.github.suqi8.coui.kmp.basic.InfiniteProgressIndicator
 import io.github.suqi8.coui.kmp.basic.ListPopupColumn
 import io.github.suqi8.coui.kmp.basic.PopupPositionProvider
-import io.github.suqi8.coui.kmp.basic.TagView
-import io.github.suqi8.coui.kmp.basic.TagViewDefaults
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.overlay.OverlayListPopup
 import io.github.suqi8.coui.kmp.squircle.squircleBorder
@@ -330,6 +329,8 @@ fun AppRow(
     showSourceTag: Boolean = false,
     initialChangeLogExpanded: Boolean = false,
     grouped: Boolean = false,
+    /** 加固识别记录（按渠道+包名+versionCode 查得）；无记录/未检测到/未识别时不占位。 */
+    hardeningRecord: HardeningRecord? = null,
 ) {
     val hasMenu = onIgnoreOnce != null && onIgnorePermanent != null
     val showMenu = remember { mutableStateOf(false) }
@@ -396,32 +397,39 @@ fun AppRow(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         if (showSourceTag) {
-                            SearchTag(
+                            AppTag(
                                 text = appSourceLabel(app.source),
                                 modifier = Modifier.padding(start = 6.dp),
                             )
                         }
                         if (showSearchTags && app.isAd) {
-                            SearchTag(
+                            AppTag(
                                 text = stringResource(Res.string.search_ad_tag),
                                 modifier = Modifier.padding(start = 6.dp),
                             )
                         }
                         if (showSearchTags && app.type.equals("quickGame", ignoreCase = true)) {
-                            SearchTag(
+                            AppTag(
                                 text = stringResource(Res.string.search_quickapp_tag),
                                 modifier = Modifier.padding(start = 6.dp),
                             )
                         }
                     }
                     if (showUpdateLog) {
-                        Text(
-                            versionSizeText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = COUITheme.textStyles.bodyM,
-                            color = COUITheme.colorScheme.labelSecondaryVariant,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            HardeningTag(
+                                record = hardeningRecord,
+                                modifier = Modifier.padding(end = 6.dp),
+                            )
+                            Text(
+                                versionSizeText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = COUITheme.textStyles.bodyM,
+                                color = COUITheme.colorScheme.labelSecondaryVariant,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
                         UpdateChangeLogText(
                             text = app.changeLog.ifBlank { noChangeLogText },
                             expanded = changeLogExpanded,
@@ -437,13 +445,20 @@ fun AppRow(
                             style = COUITheme.textStyles.bodyM,
                             color = COUITheme.colorScheme.labelSecondaryVariant,
                         )
-                        Text(
-                            versionSizeText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = COUITheme.textStyles.bodyM,
-                            color = COUITheme.colorScheme.labelSecondaryVariant,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            HardeningTag(
+                                record = hardeningRecord,
+                                modifier = Modifier.padding(end = 6.dp),
+                            )
+                            Text(
+                                versionSizeText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = COUITheme.textStyles.bodyM,
+                                color = COUITheme.colorScheme.labelSecondaryVariant,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
                     }
                 }
                 AppActionButton(
@@ -489,19 +504,6 @@ fun AppRow(
     }
 }
 
-/** 搜尋與多源標籤（採用 COUI 原生 [TagView]）。 */
-@Composable
-private fun SearchTag(text: String, modifier: Modifier = Modifier) {
-    TagView(
-        text = text,
-        modifier = modifier,
-        colors = TagViewDefaults.tagViewColors(
-            containerColor = COUITheme.colorScheme.labelSecondaryVariant.copy(alpha = 0.15f),
-            contentColor = COUITheme.colorScheme.labelSecondaryVariant,
-        ),
-        insideMargin = PaddingValues(horizontal = 5.dp, vertical = 1.dp),
-    )
-}
 
 @Composable
 private fun UpdateChangeLogText(
